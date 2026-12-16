@@ -1,0 +1,22 @@
+--- rtp.c
++++ rtp.c
+@@ -592,6 +592,8 @@
+     uint64_t origin, receive, transmit;
+   };
+ 
++  extern void snow_check_route(const struct sockaddr *);
++  int diagnosed = 0;
+   uint64_t request_number = 0;
+ 
+   struct timing_request req; // *not* a standard RTCP NACK
+@@ -635,6 +637,10 @@
+         strerror_r(errno, em, sizeof(em));
+         debug(1, "Connection %d: error %d using send-to to timing socket %d: \"%s\".",
+               conn->connection_number, errno, conn->timing_socket, em);
++        if (!diagnosed) {
++          diagnosed = 1;
++          snow_check_route((const struct sockaddr *)&conn->rtp_client_timing_socket);
++        }
+       }
+     } else {
+       debug(3, "Timing Sender Thread -- dropping outgoing packet to simulate bad network.");

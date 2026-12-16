@@ -97,7 +97,11 @@
 - (NSDictionary*)saved {
  NSDictionary *d=[[NSUserDefaults standardUserDefaults] dictionaryForKey:@"SnowSettings"];
  if(d) return d;
+#ifdef SNOW_MODERN
+ return [NSDictionary dictionaryWithObjectsAndKeys:@"",@"name",@"4444",@"port",@"0",@"auto",@"1",@"ipv4",@"100",@"volume",@"0",@"delay",@"1",@"mode",@"",@"uid",nil];
+#else
  return [NSDictionary dictionaryWithObjectsAndKeys:@"",@"name",@"5000",@"port",@"1",@"auto",@"100",@"volume",@"0",@"delay",@"1",@"mode",@"",@"uid",nil];
+#endif
 }
 - (NSDictionary*)values {
  NSString *name=[[alias stringValue] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];

@@ -104,7 +104,7 @@ int main(int argc,char **argv){
  // handlers, exit hooks and audio threads isolated from the Cocoa event loop.
  if(argc>1 && strcmp(argv[1],"--snow-receiver")==0){
    argv[1]=argv[0];
-   fprintf(stderr,"SnowAir 0.2.4: integrated receiver, pid %d, IPv4 only %s, manual port %s\n",
+   fprintf(stderr,"SnowAir 0.2.5: integrated receiver, pid %d, IPv4 only %s, manual port %s\n",
      (int)getpid(),getenv("SNOW_IPV4")?"yes":"no",getenv("SNOW_MANUAL")?"yes":"no");
    return snow_receiver_main(argc-1,argv+1);
  }
