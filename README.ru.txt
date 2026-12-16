@@ -1,4 +1,4 @@
-SnowAir 0.2.0 • Тестовая сборка для Intel Mac OS X 10.6
+SnowAir 0.2.1 • Тестовая сборка для Intel Mac OS X 10.6
 Shairport Sync 5.8.2, AirPlay 1, только звук. Не проверено на реальном Mac.
 Рекомендуется Snow Leopard 10.6.8. Xcode и Homebrew не требуются.
 
