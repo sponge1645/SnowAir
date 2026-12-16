@@ -1,0 +1,44 @@
+name: Publish alpha
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        required: true
+        description: Alpha tag (v0.1.0-alpha)
+        type: string
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash ci.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: SnowAir.zip
+  publish:
+    needs: build
+    permissions:
+      contents: write
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-alpha$ ]] || exit 1
+          file="SnowAir-$VERSION.zip"
+          mv SnowAir.zip "$file"
+          sha256sum "$file" > SHA256SUMS
+          gh release create "$VERSION" "$file" SHA256SUMS --target "$GITHUB_SHA" --prerelease --title "SnowAir $VERSION · Snow Leopard" --notes "Download **$file** for the Intel i386/x86_64 application. AirPlay 1 audio only. Unsigned and untested on Snow Leopard hardware. Use on trusted networks only. No password.
+
+          Скачайте **$file**, перенесите SnowAir.app в Программы и запустите. Выберите Mac mini в меню AirPlay. Сборка не проверена на реальном Mac. Используйте только в доверенной сети, пароль отсутствует."
