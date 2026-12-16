@@ -1,5 +1,11 @@
 # SnowAir
 
+**macOS 15 or later** — use the Sequoia ZIP (arm64/x86_64). The app has separate preferences and asks for local network access. Its ad hoc signature is neither an Apple Developer ID nor notarization. Close other copies first. A UDP path diagnostic of `localNetworkDenied` indicates a system policy denial. A successful Terminal session does not establish Finder permissions. See [Apple TN3179](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy).
+
+To build on a Mac, run `cd Source && bash modern.sh` in a fresh checkout with Xcode and the macOS 15 SDK or later. Optionally set SNOW_SIGN_IDENTITY to your own Apple-issued code-signing identity. The Linux release job uses ci-sequoia.sh and verifies ad hoc code hashes on both architectures.
+
+## Legacy Intel build
+
 An experimental AirPlay 1 audio receiver for Intel Macs running Mac OS X 10.6 Snow Leopard. Built with [Shairport Sync 5.8.2](https://github.com/mikebrady/shairport-sync/releases/tag/5.8.2), Bonjour and CoreAudio. Includes i386 and x86_64. The menu is in Russian.
 
 [Download a test build](https://github.com/sponge1645/SnowAir/releases) · [Инструкция на русском](README.ru.txt)
@@ -24,7 +30,7 @@ Run `bash ci.sh` from a clean checkout on x86_64 Ubuntu 22.04 with Python 3, pip
 
 For IPv6 timing errors, try **Только IPv4** in Settings and reconnect. This limits the receiver to IPv4, leaves Bonjour discovery unchanged and requires IPv4 on both devices.
 
-### Comparing Finder and Terminal on macOS 15
+### Comparing Finder and Terminal with the legacy build
 
 Finder starts the receiver as a separate process using the same SnowAir executable as the menu. The standalone SnowAir.receiver remains available for comparison. Check the first line of ~/Library/Logs/SnowAir.log for the integrated mode and IPv4 setting. Close the app before running either command. Stop each test with Ctrl+C.
 

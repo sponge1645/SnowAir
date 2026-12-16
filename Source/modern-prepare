@@ -1,0 +1,18 @@
+S=shairport-sync-5.8.2
+P=popt-1.19/src
+L=libconfig-1.7.3/lib
+M=mbedtls-2.28.9
+for f in *.tgz; do tar xzf "$f"; done
+patch "$S/shairport.c" < snow.patch
+patch "$S/rtsp.c" < ports.patch
+patch "$S/rtp.c" < network.patch
+patch "$S/audio_coreaudio.c" < audio.patch
+patch "$S/rtp.c" < route.patch
+# Use system time, CoreAudio constants and the standard macOS runtime.
+grep -E '^#define (CONFIG_|PACKAGE_VERSION|SYSCONFDIR)|^#include' flags.h > "$S/config.h"
+app=SnowAir.app
+mkdir -p "$app/Contents/"{MacOS,Resources}
+cp SnowAir.icns "$app/Contents/Resources/"
+plist="$app/Contents/Info.plist"
+cp Info.plist "$plist"
+bin="$app/Contents/MacOS/SnowAir"

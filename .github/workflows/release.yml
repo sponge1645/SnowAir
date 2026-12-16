@@ -21,8 +21,25 @@ jobs:
         with:
           name: release
           path: SnowAir.zip
+  sequoia:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          if ! command -v ld64.lld-19 || ! command -v llvm-lipo-19; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends lld-19 llvm-19
+          fi
+          bash ci-sequoia.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: modern
+          path: Sequoia.zip
   publish:
-    needs: build
+    needs: [build, sequoia]
     permissions:
       contents: write
     runs-on: ubuntu-22.04
@@ -30,6 +47,9 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: release
+      - uses: actions/download-artifact@v4
+        with:
+          name: modern
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -38,7 +58,11 @@ jobs:
           [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-alpha$ ]] || exit 1
           file="SnowAir-$VERSION.zip"
           mv SnowAir.zip "$file"
-          sha256sum "$file" > SHA256SUMS
-          gh release create "$VERSION" "$file" SHA256SUMS --target "$GITHUB_SHA" --prerelease --title "SnowAir $VERSION · Snow Leopard" --notes "Download **$file** for the Intel i386/x86_64 application. AirPlay 1 audio only. Unsigned and untested on Snow Leopard hardware. Use on trusted networks only. No password.
+          modern="SnowAir-Sequoia-$VERSION.zip"
+          mv Sequoia.zip "$modern"
+          sha256sum "$file" "$modern" > SHA256SUMS
+          gh release create "$VERSION" "$file" "$modern" SHA256SUMS --target "$GITHUB_SHA" --prerelease --title "SnowAir $VERSION · Snow Leopard & Sequoia" --notes "macOS 15+ (Intel and Apple Silicon) — **$modern**. Separate app identity, ad hoc signature and UDP path diagnostics. No Developer ID or notarization. Local network permission is required. Tested builds do not guarantee LAN playback.
 
-          Скачайте **$file**, перенесите SnowAir.app в Программы и запустите. Откройте Настройки под значком с дугами. Выберите аудиовыход, нажмите «Тест звука», затем «Применить» и подключитесь по AirPlay. Сборка не проверена на реальном Mac. Используйте только в доверенной сети, пароль отсутствует."
+          Snow Leopard (Intel i386/x86_64) — **$file**. Legacy unsigned build. Both versions receive AirPlay 1 audio without a password. Use only on a trusted LAN.
+
+          Для macOS 15 и новее выбирайте **$modern**. Закройте старую версию, перенесите приложение в Программы, запустите через Finder и разрешите локальную сеть для SnowAir Sequoia. Настройки отдельные. Для Snow Leopard используйте **$file**."

@@ -1,4 +1,6 @@
-SnowAir 0.2.4 • Тестовая сборка для Intel Mac OS X 10.6
+Для macOS 15 и новее скачайте SnowAir-Sequoia. Сборка для Intel и Apple Silicon имеет собственные настройки и локальную подпись ad hoc без Developer ID и нотариализации. Разрешите доступ к локальной сети для SnowAir Sequoia. Запускайте одну копию приложения. Если нет звука, сразу откройте журнал и проверьте строки UDP path и UDP timing reply. localNetworkDenied означает запрет локальной сети со стороны macOS. Через Терминал разрешения могут отличаться. Команды для SnowAir.receiver ниже относятся только к старой сборке.
+
+SnowAir 0.2.5 • Тестовая сборка для Intel Mac OS X 10.6
 Shairport Sync 5.8.2, AirPlay 1, только звук. Не проверено на реальном Mac.
 Рекомендуется Snow Leopard 10.6.8. Xcode и Homebrew не требуются.
 

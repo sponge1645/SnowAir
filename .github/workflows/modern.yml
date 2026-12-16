@@ -1,8 +1,6 @@
 name: Sequoia
 on:
   workflow_dispatch:
-  push:
-    branches: [main, sequoia]
 permissions:
   contents: read
 jobs:

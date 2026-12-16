@@ -1,0 +1,11 @@
+compile_objects() {
+cc -I$S -I$P -I$L -I$M/include -Dmain=snow_receiver_main -include $S/config.h -include $S/utilities/debug.h \
+  $S/{shairport,common,rtp,player,audio,loudness,activity_monitor,rtsp,alac,audio_coreaudio}.c \
+  $S/mdns/{mdns,mdns_record,mdns_record_set,mdns_registry,mdns_services,mdns_dns_sd}.c \
+  $S/utilities/{debug,network_utilities,rtsp_message_utilities,string_utilities,general_utilities,exit}.c
+mv debug.o receiver_debug.o
+cc -I$P -DPOPT_SYSCONFDIR='"/etc"' -DHAVE_STPCPY -DHAVE_STRERROR -DHAVE_VASPRINTF -DHAVE_GLOB_H -DHAVE_FNMATCH_H -DPACKAGE='"popt"' $P/popt*.c
+cc -I$L $L/*.c
+cc -I$M/include $M/library/*.c
+cc -fblocks -DSNOW_MODERN=1 SnowAir.m Route.m
+}
