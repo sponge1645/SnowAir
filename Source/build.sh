@@ -10,11 +10,13 @@ patch shairport-sync-5.8.2/audio_coreaudio.c < audio.patch
 export ARCH=x86_64
 bash compile
 bash link
+bash integrated
 mkdir obj64
 mv *.o obj64/
 export ARCH=i386
 bash compile
 bash link
+bash integrated
 bash gui
 cp Info.plist SnowAir.app/Contents/
 chmod 755 SnowAir.app/Contents/MacOS/*

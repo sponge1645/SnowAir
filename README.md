@@ -23,3 +23,12 @@ Run `bash ci.sh` from a clean checkout on x86_64 Ubuntu 22.04 with Python 3, pip
 [Sources and licensing](Source/NOTICE.txt) · [Compatibility patch](Source/snow.patch)
 
 For IPv6 timing errors, try **Только IPv4** in Settings and reconnect. This limits the receiver to IPv4, leaves Bonjour discovery unchanged and requires IPv4 on both devices.
+
+### Comparing Finder and Terminal on macOS 15
+
+Finder starts the receiver as a separate process using the same SnowAir executable as the menu. The standalone SnowAir.receiver remains available for comparison. Check the first line of ~/Library/Logs/SnowAir.log for the integrated mode and IPv4 setting. Close the app before running either command. Stop each test with Ctrl+C.
+
+```sh
+SNOW_IPV4=1 /Applications/SnowAir.app/Contents/MacOS/SnowAir --snow-receiver -a "SnowAir Test" -p 4444 -vv
+SNOW_IPV4=1 /Applications/SnowAir.app/Contents/MacOS/SnowAir.receiver -a "SnowAir Test" -p 4444 -vv
+```

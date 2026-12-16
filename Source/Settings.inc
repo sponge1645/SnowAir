@@ -108,7 +108,7 @@
  return [NSDictionary dictionaryWithObjectsAndKeys:name,@"name",[NSNumber numberWithBool:[ipv4 state]],@"ipv4",[automatic state]?@"5000":[NSString stringWithFormat:@"%d",[p intValue]],@"port",[NSNumber numberWithBool:[automatic state]],@"auto",[NSNumber numberWithInt:[volume intValue]],@"volume",[NSNumber numberWithInt:[delay intValue]],@"delay",[NSNumber numberWithInt:[mode indexOfSelectedItem]],@"mode",[[output selectedItem] representedObject],@"uid",nil];
 }
 - (void)prepare:(NSTask*)t values:(NSDictionary*)d test:(BOOL)isTest {
- [t setLaunchPath:[[[NSBundle mainBundle] executablePath] stringByAppendingString:@".receiver"]];
+ [t setLaunchPath:[[NSBundle mainBundle] executablePath]];
  NSString *name=[d objectForKey:@"name"];if(![name length]) name=ComputerName();
  if(!isTest) [heading setTitle:[name stringByAppendingString:@"  ·  AirPlay 1"]];
  NSMutableDictionary *env=[NSMutableDictionary dictionaryWithDictionary:[[NSProcessInfo processInfo] environment]];
@@ -122,7 +122,7 @@
  [env setObject:[[d objectForKey:@"delay"] description] forKey:@"SNOW_DELAY"];
  [env setObject:[[d objectForKey:@"mode"] description] forKey:@"SNOW_PROFILE"];
  [t setEnvironment:env];
- [t setArguments:[NSArray arrayWithObjects:@"-a",name,@"-p",[[d objectForKey:@"port"] description],@"-v",nil]];
+ [t setArguments:[NSArray arrayWithObjects:@"--snow-receiver",@"-a",name,@"-p",[[d objectForKey:@"port"] description],@"-v",nil]];
 }
 - (void)test:(id)sender {
  NSDictionary *d=[self values];if(!d||tester) return;

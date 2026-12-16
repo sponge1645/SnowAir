@@ -1,4 +1,6 @@
 #import <Cocoa/Cocoa.h>
+#include <unistd.h>
+#include <string.h>
 #import <SystemConfiguration/SystemConfiguration.h>
 
 static NSString *ComputerName(void) {
@@ -96,7 +98,16 @@ static NSString *ComputerName(void) {
  if([task isRunning]) [task terminate];
 }
 @end
+extern int snow_receiver_main(int argc, char **argv);
 int main(int argc,char **argv){
+ // Use the bundle's main executable for both roles. Keep Shairport's signal
+ // handlers, exit hooks and audio threads isolated from the Cocoa event loop.
+ if(argc>1 && strcmp(argv[1],"--snow-receiver")==0){
+   argv[1]=argv[0];
+   fprintf(stderr,"SnowAir 0.2.4: integrated receiver, pid %d, IPv4 only %s, manual port %s\n",
+     (int)getpid(),getenv("SNOW_IPV4")?"yes":"no",getenv("SNOW_MANUAL")?"yes":"no");
+   return snow_receiver_main(argc-1,argv+1);
+ }
  NSAutoreleasePool *pool=[[NSAutoreleasePool alloc] init];
  [NSApplication sharedApplication];
  Controller *delegate=[[Controller alloc] init];

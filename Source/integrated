@@ -1,0 +1,11 @@
+#!/bin/bash
+set -eu
+S=shairport-sync-5.8.2
+mkdir -p "app-$ARCH"
+zig/ziglang/zig clang -target "$ARCH-apple-macos10.6" -isysroot "$PWD/MacOSX10.6.sdk" \
+  -isystem "$PWD/zig/ziglang/lib/include" -std=gnu99 -O1 -c -Dmain=snow_receiver_main \
+  -I"$S" -Ipopt-1.19/src -Ilibconfig-1.7.3/lib -Imbedtls-2.28.9/include \
+  -include "$S/config.h" -include "$S/utilities/debug.h" "$S/shairport.c" -o "app-$ARCH/receiver.o"
+for obj in *.o; do
+  if [[ "$obj" != shairport.o ]]; then cp "$obj" "app-$ARCH/"; fi
+done
