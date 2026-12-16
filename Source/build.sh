@@ -1,0 +1,17 @@
+#!/bin/bash
+# Run in a clean copy of Source on Linux with ziglang 0.13.0 in zig/,
+# MacOSX10.6.sdk and cctools 949.0.1 / ld64 530 in ctbin/bin.
+set -e
+for f in *.tgz; do tar xzf "$f"; done
+patch shairport-sync-5.8.2/shairport.c < snow.patch
+export ARCH=x86_64
+bash compile
+bash link
+mkdir obj64
+mv *.o obj64/
+export ARCH=i386
+bash compile
+bash link
+bash gui
+cp Info.plist SnowAir.app/Contents/
+chmod 755 SnowAir.app/Contents/MacOS/*

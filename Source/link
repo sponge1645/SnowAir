@@ -1,0 +1,1 @@
+ctbin/bin/ld -arch ${ARCH:-x86_64} -macosx_version_min 10.6 -syslibroot "$PWD/MacOSX10.6.sdk" -o receiver-${ARCH:-x86_64} *.o -lSystem -framework CoreAudio -framework AudioToolbox -framework CoreFoundation -framework AudioUnit -dead_strip

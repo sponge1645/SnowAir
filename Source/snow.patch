@@ -1,0 +1,11 @@
+--- -	2026-12-16 23:24:38.157063331 +0300
++++ shairport-sync-5.8.2/shairport.c	2026-12-16 23:21:54.878608672 +0300
+@@ -2564,7 +2564,7 @@
+     // write the configuration into a memory buffer, with no pipe and no fixed-size buffer
+     char *config_text = NULL;
+     size_t config_text_size = 0;
+-    FILE *cw = open_memstream(&config_text, &config_text_size);
++    FILE *cw = NULL; // No memory streams on 10.6. Skip diagnostic dump.
+     if (cw != NULL) {
+       _inform(filename, linenumber, "");
+       _inform(filename, linenumber, "Configuration File:");
