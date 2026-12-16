@@ -1,0 +1,54 @@
+--- rtp.c
++++ rtp.c
+@@ -743,6 +743,7 @@
+   double stat_mean = 0.0;
+   // double stat_M2 = 0.0;
+ 
++  int first_reply = 1;
+   while (1) {
+     nread = recv(conn->timing_socket, packet, sizeof(packet), 0);
+     if (conn->udp_clock_is_initialised == 0) {
+@@ -764,7 +765,8 @@
+ 
+         // ssize_t plen = nread;
+         // debug(1,"Packet Received on Timing Port.");
+-        if (packet[1] == 0xd3) { // timing reply
++        if (nread >= 32 && packet[1] == 0xd3) { // timing reply
++          if (first_reply) { debug(1, "SnowAir: UDP timing reply received"); first_reply = 0; }
+ 
+           return_time = arrival_time - conn->departure_time;
+           debug(2, "clock synchronisation request: return time is %8.3f milliseconds.",
+@@ -1051,7 +1053,10 @@
+       memcpy(&conn->rtp_client_control_socket, servinfo->ai_addr, sizeof(struct sockaddr_in6));
+       // ensure the scope id matches that of remote. this is needed for link-local addresses.
+       struct sockaddr_in6 *sa6 = (struct sockaddr_in6 *)&conn->rtp_client_control_socket;
+-      sa6->sin6_scope_id = conn->self_scope_id;
++      if (IN6_IS_ADDR_LINKLOCAL(&sa6->sin6_addr)) {
++        const struct sockaddr_in6 *peer = (const struct sockaddr_in6 *)&conn->remote;
++        sa6->sin6_scope_id = peer->sin6_scope_id ? peer->sin6_scope_id : conn->self_scope_id;
++      }
+     } else
+ #endif
+       memcpy(&conn->rtp_client_control_socket, servinfo->ai_addr, sizeof(struct sockaddr_in));
+@@ -1070,7 +1075,10 @@
+       memcpy(&conn->rtp_client_timing_socket, servinfo->ai_addr, sizeof(struct sockaddr_in6));
+       // ensure the scope id matches that of remote. this is needed for link-local addresses.
+       struct sockaddr_in6 *sa6 = (struct sockaddr_in6 *)&conn->rtp_client_timing_socket;
+-      sa6->sin6_scope_id = conn->self_scope_id;
++      if (IN6_IS_ADDR_LINKLOCAL(&sa6->sin6_addr)) {
++        const struct sockaddr_in6 *peer = (const struct sockaddr_in6 *)&conn->remote;
++        sa6->sin6_scope_id = peer->sin6_scope_id ? peer->sin6_scope_id : conn->self_scope_id;
++      }
+     } else
+ #endif
+       memcpy(&conn->rtp_client_timing_socket, servinfo->ai_addr, sizeof(struct sockaddr_in));
+@@ -1088,7 +1096,8 @@
+     conn->local_audio_port = bind_UDP_port(conn->connection_ip_family, conn->self_ip_string,
+                                            conn->self_scope_id, &conn->audio_socket);
+ 
+-    debug(3, "listening for audio, control and timing on ports %d, %d, %d.", conn->local_audio_port,
++    debug(1, "SnowAir: UDP %s timing destination port %d, local scope %u", conn->connection_ip_family == AF_INET ? "IPv4" : "IPv6", tport, (unsigned)conn->self_scope_id);
++    debug(1, "listening for audio, control and timing on ports %d, %d, %d.", conn->local_audio_port,
+           conn->local_control_port, conn->local_timing_port);
+ 
+     conn->anchor_rtptime = 0;

@@ -5,6 +5,7 @@ set -e
 for f in *.tgz; do tar xzf "$f"; done
 patch shairport-sync-5.8.2/shairport.c < snow.patch
 patch shairport-sync-5.8.2/rtsp.c < ports.patch
+patch shairport-sync-5.8.2/rtp.c < network.patch
 patch shairport-sync-5.8.2/audio_coreaudio.c < audio.patch
 export ARCH=x86_64
 bash compile

@@ -14,12 +14,13 @@ static NSString *ComputerName(void) {
 
 #import <CoreAudio/CoreAudio.h>
 #include "Status.inc"
-@interface Controller : NSObject <NSApplicationDelegate> {
+@interface Controller : NSObject <NSApplicationDelegate, NSNetServiceBrowserDelegate> {
  NSStatusItem *item;
  NSMenuItem *button, *heading;
  NSTask *task;
  NSString *logPath;
- BOOL stopping, restart;
+ BOOL stopping, restart, showNetwork;
+ NSNetServiceBrowser *browser;
  NSWindow *panel;
  NSTextField *alias,*port,*volumeText,*delayText;
  NSSlider *volume,*delay;
@@ -30,6 +31,7 @@ static NSString *ComputerName(void) {
 @end
 @implementation Controller
 #include "Settings.inc"
+#include "Network.inc"
 - (void)ended:(NSNotification *)note {
  if ([note object]==tester) {
    int status=[tester terminationStatus];[tester release];tester=nil;
@@ -79,14 +81,17 @@ static NSString *ComputerName(void) {
  [[menu addItemWithTitle:@"Настройки…" action:@selector(settings:) keyEquivalent:@","] setTarget:self];
  button=[menu addItemWithTitle:@"Запустить приёмник" action:@selector(toggle:) keyEquivalent:@""];
  [button setTarget:self];
+ [[menu addItemWithTitle:@"Проверить локальную сеть…" action:@selector(checkNetwork:) keyEquivalent:@""] setTarget:self];
  [[menu addItemWithTitle:@"Открыть журнал" action:@selector(showLog:) keyEquivalent:@""] setTarget:self];
  [menu addItem:[NSMenuItem separatorItem]];
  [[menu addItemWithTitle:@"Выйти из SnowAir" action:@selector(terminate:) keyEquivalent:@"q"] setTarget:NSApp];
  [item setMenu:menu]; [menu release];
  [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(ended:) name:NSTaskDidTerminateNotification object:nil];
+ if (NSAppKitVersionNumber >= 2560) [self checkNetwork:nil];
  [self toggle:nil];
 }
 - (void)applicationWillTerminate:(NSNotification *)note {
+ [self stopBrowse];
  restart=NO; if([tester isRunning]) [tester terminate];
  if([task isRunning]) [task terminate];
 }
