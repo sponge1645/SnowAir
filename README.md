@@ -21,3 +21,5 @@ This unsigned alpha has not been playback-tested on Snow Leopard. Use only on a 
 Run `bash ci.sh` from a clean checkout on x86_64 Ubuntu 22.04 with Python 3, pip, curl, Git, patch, tar, unzip and zip. The script downloads Zig, cctools, ld64, TAPI and a copy of the 10.6 SDK. Check the SDK licence before building. The SDK is not bundled. Each architecture is compiled separately and combined with lipo.
 
 [Sources and licensing](Source/NOTICE.txt) · [Compatibility patch](Source/snow.patch)
+
+For IPv6 timing errors, try **Только IPv4** in Settings and reconnect. This limits the receiver to IPv4, leaves Bonjour discovery unchanged and requires IPv4 on both devices.

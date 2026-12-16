@@ -69,6 +69,9 @@
    mode=[self control:[NSPopUpButton class] x:163 y:120 w:306];
    [mode setToolTip:@"Размер буфера и качество преобразования частоты. Темп музыки не меняется."];
    [mode addItemsWithTitles:[NSArray arrayWithObjects:@"Быстрый · 150 мс",@"Баланс · 350 мс",@"Качество · 550 мс",nil]];
+   ipv4=[self control:[NSButton class] x:166 y:89 w:280];
+   [ipv4 setButtonType:NSSwitchButton];[ipv4 setTitle:@"Только IPv4"];
+   [ipv4 setToolTip:@"Отключает IPv6 для входящих подключений SnowAir. Требуется IPv4 на обоих устройствах."];
    NSTextField *tip=[self label:@"Применение прервёт текущую передачу AirPlay." x:20 y:65 w:450];
    [tip setTextColor:[NSColor darkGrayColor]];[tip setAlignment:NSCenterTextAlignment];
    testButton=[self action:@"Тест звука" x:16 w:130 sel:@selector(test:)];
@@ -78,6 +81,7 @@
  NSDictionary *d=[self saved];
  [alias setStringValue:[d objectForKey:@"name"]];[[alias cell] setPlaceholderString:ComputerName()];
  [port setIntValue:[[d objectForKey:@"port"] intValue]];
+ [ipv4 setState:[[d objectForKey:@"ipv4"] boolValue]];
  [automatic setState:[[d objectForKey:@"auto"] boolValue]];
  [volume setIntValue:[[d objectForKey:@"volume"] intValue]];
  [delay setIntValue:[[d objectForKey:@"delay"] intValue]];
@@ -101,13 +105,15 @@
  if([name lengthOfBytesUsingEncoding:NSUTF8StringEncoding]>50 || (![automatic state] && ([p intValue]<1024 || [p intValue]>65535 || [p rangeOfCharacterFromSet:[[NSCharacterSet decimalDigitCharacterSet] invertedSet]].location!=NSNotFound))){
    NSRunAlertPanel(@"SnowAir",@"Имя до 50 байт UTF-8. Порт от 1024 до 65535.",@"OK",nil,nil);return nil;
  }
- return [NSDictionary dictionaryWithObjectsAndKeys:name,@"name",[automatic state]?@"5000":[NSString stringWithFormat:@"%d",[p intValue]],@"port",[NSNumber numberWithBool:[automatic state]],@"auto",[NSNumber numberWithInt:[volume intValue]],@"volume",[NSNumber numberWithInt:[delay intValue]],@"delay",[NSNumber numberWithInt:[mode indexOfSelectedItem]],@"mode",[[output selectedItem] representedObject],@"uid",nil];
+ return [NSDictionary dictionaryWithObjectsAndKeys:name,@"name",[NSNumber numberWithBool:[ipv4 state]],@"ipv4",[automatic state]?@"5000":[NSString stringWithFormat:@"%d",[p intValue]],@"port",[NSNumber numberWithBool:[automatic state]],@"auto",[NSNumber numberWithInt:[volume intValue]],@"volume",[NSNumber numberWithInt:[delay intValue]],@"delay",[NSNumber numberWithInt:[mode indexOfSelectedItem]],@"mode",[[output selectedItem] representedObject],@"uid",nil];
 }
 - (void)prepare:(NSTask*)t values:(NSDictionary*)d test:(BOOL)isTest {
  [t setLaunchPath:[[[NSBundle mainBundle] executablePath] stringByAppendingString:@".receiver"]];
  NSString *name=[d objectForKey:@"name"];if(![name length]) name=ComputerName();
  if(!isTest) [heading setTitle:[name stringByAppendingString:@"  ·  AirPlay 1"]];
  NSMutableDictionary *env=[NSMutableDictionary dictionaryWithDictionary:[[NSProcessInfo processInfo] environment]];
+ [env removeObjectForKey:@"SNOW_IPV4"];
+ if([[d objectForKey:@"ipv4"] boolValue]) [env setObject:@"1" forKey:@"SNOW_IPV4"];
  [env removeObjectForKey:@"SNOW_MANUAL"];[env removeObjectForKey:@"SNOW_TEST"];
  if(![[d objectForKey:@"auto"] boolValue]) [env setObject:@"1" forKey:@"SNOW_MANUAL"];
  if(isTest) [env setObject:@"1" forKey:@"SNOW_TEST"];

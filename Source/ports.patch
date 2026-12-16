@@ -1,6 +1,8 @@
 --- rtsp.c
 +++ rtsp.c
-@@ -4630,6 +4630,10 @@
+@@ -4629,7 +4629,11 @@
+-  hints.ai_family = AF_UNSPEC;
++  hints.ai_family = getenv("SNOW_IPV4") ? AF_INET : AF_UNSPEC;
    hints.ai_socktype = SOCK_STREAM;
    hints.ai_flags = AI_PASSIVE;
  
@@ -41,7 +43,7 @@
 +    goto retry_port;
 +  }
    if (nsock) {
-+    debug(1, "SnowAir RTSP port %d", config.port);
++    debug(1, "SnowAir RTSP port %d (%s)", config.port, hints.ai_family == AF_INET ? "IPv4 only" : "automatic");
      int maxfd = -1;
      fd_set fds;
      FD_ZERO(&fds);

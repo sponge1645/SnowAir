@@ -25,7 +25,7 @@ static NSString *ComputerName(void) {
  NSTextField *alias,*port,*volumeText,*delayText;
  NSSlider *volume,*delay;
  NSPopUpButton *output,*mode;
- NSButton *automatic,*testButton;
+ NSButton *automatic,*ipv4,*testButton;
  NSTask *tester;
 }
 @end
