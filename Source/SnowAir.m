@@ -16,11 +16,11 @@ static NSString *ComputerName(void) {
 
 #import <CoreAudio/CoreAudio.h>
 #include "Status.inc"
-@interface Controller : NSObject <NSApplicationDelegate, NSNetServiceBrowserDelegate> {
+@interface Controller : NSObject <NSApplicationDelegate, NSNetServiceBrowserDelegate, NSMenuDelegate> {
  NSStatusItem *item;
- NSMenuItem *button, *heading;
+ NSMenuItem *button, *heading, *channel;
  NSTask *task;
- NSString *logPath;
+ NSString *logPath, *networkMode;
  BOOL stopping, restart, showNetwork;
  NSNetServiceBrowser *browser;
  NSWindow *panel;
@@ -56,7 +56,10 @@ static NSString *ComputerName(void) {
  }
  stopping=NO;
  task=[[NSTask alloc] init];
- [self prepare:task values:[self saved] test:NO];
+ NSDictionary *settings=[self saved];
+ [self prepare:task values:settings test:NO];
+ [networkMode release];
+ networkMode=[[NSString alloc] initWithFormat:@"%@ · %@",[[settings objectForKey:@"ipv4"] boolValue]?@"IPv4":@"IPv4/IPv6",[[settings objectForKey:@"auto"] boolValue]?@"авто":[settings objectForKey:@"port"]];
  [[NSFileManager defaultManager] createFileAtPath:logPath contents:nil attributes:nil];
  NSFileHandle *log=[NSFileHandle fileHandleForWritingAtPath:logPath];
  if(log){[task setStandardError:log]; [task setStandardOutput:log];}
@@ -70,15 +73,38 @@ static NSString *ComputerName(void) {
  }
  [log closeFile];
 }
+- (void)menuNeedsUpdate:(NSMenu *)menu {
+ if(![task isRunning]) { [channel setTitle:@"Приёмник остановлен"]; return; }
+ NSFileHandle *file=[NSFileHandle fileHandleForReadingAtPath:logPath];
+ unsigned long long size=[file seekToEndOfFile];
+ [file seekToFileOffset:size>32768 ? size-32768 : 0];
+ NSData *data=[file readDataToEndOfFile]; [file closeFile];
+ if(!data) return;
+ NSString *log=[[[NSString alloc] initWithData:data encoding:NSISOLatin1StringEncoding] autorelease];
+ NSString *state=@"Ожидание AirPlay";
+ for(NSString *line in [log componentsSeparatedByString:@"\n"]){
+   if([line rangeOfString:@"timing destination"].location!=NSNotFound) state=@"Синхронизация…";
+   if([line rangeOfString:@"No route to host"].location!=NSNotFound) state=@"Нет маршрута UDP";
+   if([line rangeOfString:@"localNetworkDenied"].location!=NSNotFound) state=@"macOS запретила локальную сеть";
+   if([line rangeOfString:@"UDP timing reply received"].location!=NSNotFound) state=@"Есть ответ UDP";
+   if([line rangeOfString:@"first nonzero PCM"].location!=NSNotFound) state=@"Аудиоданные получены";
+ }
+ NSRange marker=[log rangeOfString:@"SnowAir RTSP port " options:NSBackwardsSearch];
+ int activePort=marker.location==NSNotFound ? 0 : [[log substringFromIndex:NSMaxRange(marker)] intValue];
+ NSString *activeMode=activePort ? [NSString stringWithFormat:@"%@ · %d",[[networkMode componentsSeparatedByString:@" · "] objectAtIndex:0],activePort] : networkMode;
+ [channel setTitle:[NSString stringWithFormat:@"%@  ·  %@",activeMode,state]];
+}
 - (void)showLog:(id)sender {[[NSWorkspace sharedWorkspace] openFile:logPath];}
 - (void)applicationDidFinishLaunching:(NSNotification *)note {
  logPath=[[@"~/Library/Logs/SnowAir.log" stringByExpandingTildeInPath] copy];
  item=[[[NSStatusBar systemStatusBar] statusItemWithLength:NSVariableStatusItemLength] retain];
  [item setHighlightMode:YES];[item setImage:BroadcastIcon()];
  NSMenu *menu=[[NSMenu alloc] initWithTitle:@"SnowAir"];
- [menu setAutoenablesItems:NO];
+ [menu setAutoenablesItems:NO]; [menu setDelegate:self];
  heading=[menu addItemWithTitle:@"" action:NULL keyEquivalent:@""];
  [heading setEnabled:NO];
+ channel=[menu addItemWithTitle:@"Запуск…" action:NULL keyEquivalent:@""];
+ [channel setEnabled:NO];
  [menu addItem:[NSMenuItem separatorItem]];
  [[menu addItemWithTitle:@"Настройки…" action:@selector(settings:) keyEquivalent:@","] setTarget:self];
  button=[menu addItemWithTitle:@"Запустить приёмник" action:@selector(toggle:) keyEquivalent:@""];

@@ -7,13 +7,14 @@ permissions:
   contents: read
 jobs:
   mac:
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - run: cd Source && bash modern.sh
+      - run: cd Source && python3 test-launch.py
       - run: |
           git archive --format=zip -o Sequoia.zip HEAD Source README.ru.txt README.md
           cd Source
