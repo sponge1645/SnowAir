@@ -18,7 +18,7 @@ cc(){
 }
 for arch in arm64 x86_64; do
   compile_objects
-  ld64.lld-19 -arch "$arch" -platform_version macos 15.0 15.2 -syslibroot "$sdk" -dead_strip *.o -lSystem -lobjc -framework Foundation -framework AppKit -framework Cocoa -framework SystemConfiguration -framework Network -framework AudioToolbox -framework AudioUnit -framework CoreAudio -framework CoreFoundation -o "app-$arch"
+  ld64.lld-19 -arch "$arch" -platform_version macos 15.0 15.2 -syslibroot "$sdk" -dead_strip *.o -lSystem -lobjc -framework Foundation -framework AppKit -framework Cocoa -framework SystemConfiguration -framework Network -lcurl -lexpat -framework AudioToolbox -framework AudioUnit -framework CoreAudio -framework CoreFoundation -o "app-$arch"
   mkdir "obj-$arch"
   mv *.o "obj-$arch/"
 done

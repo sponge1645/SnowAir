@@ -10,7 +10,7 @@ plutil -replace CFBundleIdentifier -string io.github.sponge1645.SnowAir "$plist"
 plutil -replace LSMinimumSystemVersion -string 15.0 "$plist"
 plutil -replace CFBundleName -string "SnowAir Sequoia" "$plist"
 plutil -insert CFBundleDisplayName -string "SnowAir Sequoia" "$plist"
-xcrun clang -arch arm64 -arch x86_64 -Wl,-dead_strip *.o -framework Cocoa -framework SystemConfiguration -framework Network -framework AudioToolbox -framework AudioUnit -framework CoreAudio -o "$bin"
+xcrun clang -arch arm64 -arch x86_64 -Wl,-dead_strip *.o -framework Cocoa -framework SystemConfiguration -framework Network -lcurl -lexpat -framework AudioToolbox -framework AudioUnit -framework CoreAudio -o "$bin"
 codesign --force --sign "${SNOW_SIGN_IDENTITY:--}" --timestamp=none "$app"
 codesign --verify --strict --verbose=2 "$app"
 lipo "$bin" -verify_arch x86_64 arm64

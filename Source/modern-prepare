@@ -7,6 +7,7 @@ patch "$S/shairport.c" < snow.patch
 patch "$S/rtsp.c" < ports.patch
 patch "$S/rtp.c" < network.patch
 patch "$S/audio_coreaudio.c" < audio.patch
+patch "$S/audio_coreaudio.c" < dual.patch
 patch "$S/rtp.c" < route.patch
 # Use system time, CoreAudio constants and the standard macOS runtime.
 grep -E '^#define (CONFIG_|PACKAGE_VERSION|SYSCONFDIR)|^#include' flags.h > "$S/config.h"

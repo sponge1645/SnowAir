@@ -12,6 +12,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Test UPnP control and audio
+        run: |
+          if ! pkg-config --exists libcurl expat; then
+            sudo apt-get update -qq
+            sudo apt-get install -y libcurl4-openssl-dev libexpat1-dev
+          fi
+          cd Source
+          timeout 30 python3 test-renderer.py
       - run: bash ci.sh
       - uses: actions/upload-artifact@v4
         with:

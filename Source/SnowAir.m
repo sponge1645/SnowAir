@@ -18,7 +18,7 @@ static NSString *ComputerName(void) {
 #include "Status.inc"
 @interface Controller : NSObject <NSApplicationDelegate, NSNetServiceBrowserDelegate, NSMenuDelegate> {
  NSStatusItem *item;
- NSMenuItem *button, *heading, *channel;
+ NSMenuItem *button, *heading, *channel, *renderer;
  NSTask *task;
  NSString *logPath, *networkMode;
  BOOL stopping, restart, showNetwork;
@@ -74,25 +74,36 @@ static NSString *ComputerName(void) {
  [log closeFile];
 }
 - (void)menuNeedsUpdate:(NSMenu *)menu {
- if(![task isRunning]) { [channel setTitle:@"Приёмник остановлен"]; return; }
+ if(![task isRunning]) { [channel setTitle:@"AirPlay · остановлен"]; [renderer setTitle:@"UPnP · остановлен"]; return; }
  NSFileHandle *file=[NSFileHandle fileHandleForReadingAtPath:logPath];
  unsigned long long size=[file seekToEndOfFile];
  [file seekToFileOffset:size>32768 ? size-32768 : 0];
  NSData *data=[file readDataToEndOfFile]; [file closeFile];
  if(!data) return;
  NSString *log=[[[NSString alloc] initWithData:data encoding:NSISOLatin1StringEncoding] autorelease];
- NSString *state=@"Ожидание AirPlay";
+ NSString *state=@"Ожидание";
+ NSString *upnp=@"Ожидание";
  for(NSString *line in [log componentsSeparatedByString:@"\n"]){
+   if([line rangeOfString:@"SnowAir: UPnP "].location!=NSNotFound){
+     if([line rangeOfString:@"unavailable"].location!=NSNotFound) upnp=@"Недоступен";
+     if([line rangeOfString:@"connecting"].location!=NSNotFound) upnp=@"Подключение…";
+     if([line rangeOfString:@"playing PCM"].location!=NSNotFound) upnp=@"Воспроизведение";
+     if([line rangeOfString:@"stopped"].location!=NSNotFound) upnp=@"Ожидание";
+     if([line rangeOfString:@"failed"].location!=NSNotFound) upnp=@"Ошибка потока";
+   }
+   if([line rangeOfString:@"SnowAir: AirPlay playing"].location!=NSNotFound) state=@"Воспроизведение";
+   if([line rangeOfString:@"SnowAir: AirPlay stopped"].location!=NSNotFound) state=@"Ожидание";
    if([line rangeOfString:@"timing destination"].location!=NSNotFound) state=@"Синхронизация…";
    if([line rangeOfString:@"No route to host"].location!=NSNotFound) state=@"Нет маршрута UDP";
    if([line rangeOfString:@"localNetworkDenied"].location!=NSNotFound) state=@"macOS запретила локальную сеть";
    if([line rangeOfString:@"UDP timing reply received"].location!=NSNotFound) state=@"Есть ответ UDP";
-   if([line rangeOfString:@"first nonzero PCM"].location!=NSNotFound) state=@"Аудиоданные получены";
+   if([line rangeOfString:@"first nonzero PCM"].location!=NSNotFound) state=@"Воспроизведение";
  }
  NSRange marker=[log rangeOfString:@"SnowAir RTSP port " options:NSBackwardsSearch];
  int activePort=marker.location==NSNotFound ? 0 : [[log substringFromIndex:NSMaxRange(marker)] intValue];
  NSString *activeMode=activePort ? [NSString stringWithFormat:@"%@ · %d",[[networkMode componentsSeparatedByString:@" · "] objectAtIndex:0],activePort] : networkMode;
- [channel setTitle:[NSString stringWithFormat:@"%@  ·  %@",activeMode,state]];
+ [channel setTitle:[NSString stringWithFormat:@"AirPlay · %@ · %@",activeMode,state]];
+ [renderer setTitle:[@"UPnP · " stringByAppendingString:upnp]];
 }
 - (void)showLog:(id)sender {[[NSWorkspace sharedWorkspace] openFile:logPath];}
 - (void)applicationDidFinishLaunching:(NSNotification *)note {
@@ -105,6 +116,8 @@ static NSString *ComputerName(void) {
  [heading setEnabled:NO];
  channel=[menu addItemWithTitle:@"Запуск…" action:NULL keyEquivalent:@""];
  [channel setEnabled:NO];
+ renderer=[menu addItemWithTitle:@"UPnP · Запуск…" action:NULL keyEquivalent:@""];
+ [renderer setEnabled:NO];
  [menu addItem:[NSMenuItem separatorItem]];
  [[menu addItemWithTitle:@"Настройки…" action:@selector(settings:) keyEquivalent:@","] setTarget:self];
  button=[menu addItemWithTitle:@"Запустить приёмник" action:@selector(toggle:) keyEquivalent:@""];
@@ -130,8 +143,10 @@ int main(int argc,char **argv){
  // handlers, exit hooks and audio threads isolated from the Cocoa event loop.
  if(argc>1 && strcmp(argv[1],"--snow-receiver")==0){
    argv[1]=argv[0];
-   fprintf(stderr,"SnowAir 0.2.5: integrated receiver, pid %d, IPv4 only %s, manual port %s\n",
+   fprintf(stderr,"SnowAir 0.3.0: integrated receiver, pid %d, IPv4 only %s, manual port %s\n",
      (int)getpid(),getenv("SNOW_IPV4")?"yes":"no",getenv("SNOW_MANUAL")?"yes":"no");
+   extern void snow_upnp(void);
+   if(!getenv("SNOW_TEST")) snow_upnp();
    return snow_receiver_main(argc-1,argv+1);
  }
  NSAutoreleasePool *pool=[[NSAutoreleasePool alloc] init];

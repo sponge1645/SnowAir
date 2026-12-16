@@ -16,6 +16,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Test UPnP control and audio
+        run: |
+          if ! pkg-config --exists libcurl expat; then
+            sudo apt-get update -qq
+            sudo apt-get install -y libcurl4-openssl-dev libexpat1-dev
+          fi
+          cd Source
+          timeout 30 python3 test-renderer.py
       - run: bash ci.sh
       - uses: actions/upload-artifact@v4
         with:
@@ -63,6 +71,8 @@ jobs:
           sha256sum "$file" "$modern" > SHA256SUMS
           gh release create "$VERSION" "$file" "$modern" SHA256SUMS --target "$GITHUB_SHA" --prerelease --title "SnowAir $VERSION · Snow Leopard & Sequoia" --notes "macOS 15+ (Intel and Apple Silicon) — **$modern**. Separate app identity, ad hoc signature and UDP path diagnostics. No Developer ID or notarization. Local network permission is required. Tested builds do not guarantee LAN playback.
 
-          Snow Leopard (Intel i386/x86_64) — **$file**. Legacy unsigned build. Both versions receive AirPlay 1 audio without a password. Use only on a trusted LAN.
+          Snow Leopard (Intel i386/x86_64) — **$file**. Legacy unsigned build. Both receivers start automatically with AirPlay and UPnP labels. AirPlay takes priority. UPnP accepts stereo PCM WAV or L16 over HTTP from the controlling IPv4 host. No password. Use only on a trusted LAN.
+
+          Оба канала работают автоматически. В Stream To Speaker на Windows выберите имя компьютера с подписью UPnP. Чтобы вернуться к UPnP после AirPlay, отключите AirPlay и запустите передачу с ПК заново. Воспроизведение с Windows на реальном Mac пока не проверено.
 
           Для macOS 15 и новее выбирайте **$modern**. Закройте старую версию, перенесите приложение в Программы, запустите через Finder и разрешите локальную сеть для SnowAir Sequoia. Настройки отдельные. Для Snow Leopard используйте **$file**."

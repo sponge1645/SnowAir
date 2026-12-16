@@ -1,0 +1,14 @@
+--- audio_coreaudio.c
++++ audio_coreaudio.c
+@@ -55,2 +55,3 @@
+ static int unit_initialized = 0;
++extern void snow_air(int active);
+ static int unit_running = 0;
+@@ -395,2 +396,3 @@
+       unit_running=1;
++      snow_air(1);
+     }
+@@ -479,2 +481,3 @@
+   flush();
++  snow_air(0);
+ }
