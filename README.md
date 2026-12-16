@@ -6,11 +6,13 @@ An experimental AirPlay 1 audio receiver for Intel Macs running Mac OS X 10.6 Sn
 
 ## Try it
 
-Download the SnowAir ZIP from release assets. Extract it, move SnowAir.app to Applications and open it. Allow incoming connections if prompted. On the same LAN, choose the computer name shown in the Air menu in the AirPlay audio picker. Start at low volume.
+Download the SnowAir ZIP from release assets. Extract it, move SnowAir.app to Applications and open it. Allow incoming connections if prompted. On the same LAN, choose the name shown under the broadcast icon in the AirPlay audio picker. Start at low volume.
 
 If TCP port 5000 is occupied, SnowAir tries ports 5001–5050 before advertising via Bonjour. Restart the receiver after renaming the computer.
 
-The Air menu controls the receiver. **Air ●** indicates a running process. **Air !** indicates an unexpected exit. Save `~/Library/Logs/SnowAir.log` before restarting. The app has no Dock icon.
+Open **Настройки…** under the broadcast icon. Choose a CoreAudio device, then try **Тест звука** to play a local tone. **Применить** saves the settings and restarts the receiver. Reconnect the sender. An empty name follows the system name. Manual ports use 1024–65535 without fallback. Volume attenuates the sender. Delay offsets AirPlay timing by up to 500 ms either way within buffer limits. Profiles request different conversion quality and target 150/350/550 ms buffers without changing pitch or tempo.
+
+**!** indicates an unexpected exit. Save `~/Library/Logs/SnowAir.log` before restarting. The app has no Dock icon.
 
 This unsigned alpha has not been playback-tested on Snow Leopard. Use only on a trusted LAN because anyone on it can stream audio without a password. No AirPlay 2 or screen mirroring.
 

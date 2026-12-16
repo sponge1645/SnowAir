@@ -41,4 +41,4 @@ jobs:
           sha256sum "$file" > SHA256SUMS
           gh release create "$VERSION" "$file" SHA256SUMS --target "$GITHUB_SHA" --prerelease --title "SnowAir $VERSION · Snow Leopard" --notes "Download **$file** for the Intel i386/x86_64 application. AirPlay 1 audio only. Unsigned and untested on Snow Leopard hardware. Use on trusted networks only. No password.
 
-          Скачайте **$file**, перенесите SnowAir.app в Программы и запустите. Выберите имя компьютера из меню Air в меню AirPlay. Сборка не проверена на реальном Mac. Используйте только в доверенной сети, пароль отсутствует."
+          Скачайте **$file**, перенесите SnowAir.app в Программы и запустите. Откройте Настройки под значком с дугами. Выберите аудиовыход, нажмите «Тест звука», затем «Применить» и подключитесь по AirPlay. Сборка не проверена на реальном Mac. Используйте только в доверенной сети, пароль отсутствует."

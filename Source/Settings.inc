@@ -1,0 +1,135 @@
+- (NSArray *)outputs {
+ NSMutableArray *list=[NSMutableArray array];
+ AudioObjectPropertyAddress a={kAudioHardwarePropertyDevices,kAudioObjectPropertyScopeGlobal,0};
+ UInt32 size=0;
+ if(AudioObjectGetPropertyDataSize(kAudioObjectSystemObject,&a,0,NULL,&size)) return list;
+ AudioDeviceID *ids=malloc(size);
+ if(ids && !AudioObjectGetPropertyData(kAudioObjectSystemObject,&a,0,NULL,&size,ids)){
+   for(UInt32 i=0;i<size/sizeof(*ids);i++){
+     UInt32 n=0;
+     AudioObjectPropertyAddress streams={kAudioDevicePropertyStreams,kAudioDevicePropertyScopeOutput,0};
+     if(AudioObjectGetPropertyDataSize(ids[i],&streams,0,NULL,&n)||!n) continue;
+     CFStringRef uid=NULL,title=NULL;
+     a.mSelector=kAudioDevicePropertyDeviceUID; n=sizeof(uid);
+     if(AudioObjectGetPropertyData(ids[i],&a,0,NULL,&n,&uid)||!uid) continue;
+     a.mSelector=kAudioObjectPropertyName; n=sizeof(title);
+     if(!AudioObjectGetPropertyData(ids[i],&a,0,NULL,&n,&title)&&title){
+       [list addObject:[NSArray arrayWithObjects:(NSString*)title,(NSString*)uid,nil]];
+       CFRelease(title);
+     }
+     CFRelease(uid);
+   }
+ }
+ free(ids);
+ return list;
+}
+- (id)control:(Class)cls x:(int)x y:(int)y w:(int)w {
+ NSControl *c=[[[cls alloc] initWithFrame:NSMakeRect(x,y,w,26)] autorelease];
+ [[panel contentView] addSubview:c];
+ return c;
+}
+- (NSTextField *)label:(NSString*)title x:(int)x y:(int)y w:(int)w {
+ NSTextField *c=[self control:[NSTextField class] x:x y:y w:w];
+ [c setEditable:NO];[c setBordered:NO];[c setDrawsBackground:NO];
+ [c setStringValue:title];[c setAlignment:NSRightTextAlignment];
+ return c;
+}
+- (NSButton *)action:(NSString*)title x:(int)x w:(int)w sel:(SEL)sel {
+ NSButton *b=[self control:[NSButton class] x:x y:18 w:w];
+ [b setTitle:title];[b setBezelStyle:NSRoundedBezelStyle];[b setTarget:self];[b setAction:sel];
+ return b;
+}
+- (void)update:(id)sender {
+ [port setEnabled:![automatic state]];
+ [volumeText setStringValue:[NSString stringWithFormat:@"%d %%",[volume intValue]]];
+ [delayText setStringValue:[NSString stringWithFormat:@"%+d мс",[delay intValue]]];
+}
+- (NSSlider *)slider:(int)y low:(int)lo high:(int)hi {
+ NSSlider *s=[self control:[NSSlider class] x:166 y:y w:215];
+ [s setMinValue:lo];[s setMaxValue:hi];[s setContinuous:YES];[s setTarget:self];[s setAction:@selector(update:)];
+ return s;
+}
+- (void)settings:(id)sender {
+ if(!panel){
+   panel=[[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,490,370) styleMask:NSTitledWindowMask|NSClosableWindowMask backing:NSBackingStoreBuffered defer:NO];
+   [panel setReleasedWhenClosed:NO];[panel setTitle:@"SnowAir — Настройки"];[panel center];
+   NSArray *names=[NSArray arrayWithObjects:@"Имя AirPlay",@"Порт TCP",@"Аудиовыход",@"Громкость",@"Задержка",@"Режим звука",nil];
+   for(int i=0;i<6;i++) [self label:[names objectAtIndex:i] x:10 y:316-40*i w:145];
+   alias=[self control:[NSTextField class] x:166 y:320 w:300];
+   port=[self control:[NSTextField class] x:166 y:280 w:92];
+   automatic=[self control:[NSButton class] x:272 y:280 w:190];
+   [automatic setButtonType:NSSwitchButton];[automatic setTitle:@"Автоматически"];
+   [automatic setTarget:self];[automatic setAction:@selector(update:)];
+   output=[self control:[NSPopUpButton class] x:163 y:240 w:306];
+   volume=[self slider:200 low:0 high:100];volumeText=[self label:@"" x:381 y:196 w:85];
+   delay=[self slider:160 low:-500 high:500];delayText=[self label:@"" x:381 y:156 w:85];
+   [delay setToolTip:@"Поправка к задержке AirPlay от −500 до +500 мс. Положительные значения откладывают звук."];
+   [alias setToolTip:@"Оставьте пустым для системного имени компьютера."];
+   [delay setNumberOfTickMarks:41];[delay setAllowsTickMarkValuesOnly:YES];
+   mode=[self control:[NSPopUpButton class] x:163 y:120 w:306];
+   [mode setToolTip:@"Размер буфера и качество преобразования частоты. Темп музыки не меняется."];
+   [mode addItemsWithTitles:[NSArray arrayWithObjects:@"Быстрый · 150 мс",@"Баланс · 350 мс",@"Качество · 550 мс",nil]];
+   NSTextField *tip=[self label:@"Применение прервёт текущую передачу AirPlay." x:20 y:65 w:450];
+   [tip setTextColor:[NSColor darkGrayColor]];[tip setAlignment:NSCenterTextAlignment];
+   testButton=[self action:@"Тест звука" x:16 w:130 sel:@selector(test:)];
+   [self action:@"Отмена" x:225 w:110 sel:@selector(cancel:)];
+   [[self action:@"Применить" x:338 w:135 sel:@selector(apply:)] setKeyEquivalent:@"\r"];
+ }
+ NSDictionary *d=[self saved];
+ [alias setStringValue:[d objectForKey:@"name"]];[[alias cell] setPlaceholderString:ComputerName()];
+ [port setIntValue:[[d objectForKey:@"port"] intValue]];
+ [automatic setState:[[d objectForKey:@"auto"] boolValue]];
+ [volume setIntValue:[[d objectForKey:@"volume"] intValue]];
+ [delay setIntValue:[[d objectForKey:@"delay"] intValue]];
+ [mode selectItemAtIndex:[[d objectForKey:@"mode"] intValue]];
+ [output removeAllItems];[output addItemWithTitle:@"Системный выход"];[[output lastItem] setRepresentedObject:@""];
+ for(NSArray *pair in [self outputs]){
+   NSMenuItem *m=[[[NSMenuItem alloc] initWithTitle:[pair objectAtIndex:0] action:NULL keyEquivalent:@""] autorelease];
+   [m setRepresentedObject:[pair objectAtIndex:1]];[[output menu] addItem:m];
+   if([[m representedObject] isEqual:[d objectForKey:@"uid"]]) [output selectItem:m];
+ }
+ [self update:nil];[NSApp activateIgnoringOtherApps:YES];[panel makeKeyAndOrderFront:nil];
+}
+- (NSDictionary*)saved {
+ NSDictionary *d=[[NSUserDefaults standardUserDefaults] dictionaryForKey:@"SnowSettings"];
+ if(d) return d;
+ return [NSDictionary dictionaryWithObjectsAndKeys:@"",@"name",@"5000",@"port",@"1",@"auto",@"100",@"volume",@"0",@"delay",@"1",@"mode",@"",@"uid",nil];
+}
+- (NSDictionary*)values {
+ NSString *name=[[alias stringValue] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+ NSString *p=[port stringValue];
+ if([name lengthOfBytesUsingEncoding:NSUTF8StringEncoding]>50 || (![automatic state] && ([p intValue]<1024 || [p intValue]>65535 || [p rangeOfCharacterFromSet:[[NSCharacterSet decimalDigitCharacterSet] invertedSet]].location!=NSNotFound))){
+   NSRunAlertPanel(@"SnowAir",@"Имя до 50 байт UTF-8. Порт от 1024 до 65535.",@"OK",nil,nil);return nil;
+ }
+ return [NSDictionary dictionaryWithObjectsAndKeys:name,@"name",[automatic state]?@"5000":[NSString stringWithFormat:@"%d",[p intValue]],@"port",[NSNumber numberWithBool:[automatic state]],@"auto",[NSNumber numberWithInt:[volume intValue]],@"volume",[NSNumber numberWithInt:[delay intValue]],@"delay",[NSNumber numberWithInt:[mode indexOfSelectedItem]],@"mode",[[output selectedItem] representedObject],@"uid",nil];
+}
+- (void)prepare:(NSTask*)t values:(NSDictionary*)d test:(BOOL)isTest {
+ [t setLaunchPath:[[[NSBundle mainBundle] executablePath] stringByAppendingString:@".receiver"]];
+ NSString *name=[d objectForKey:@"name"];if(![name length]) name=ComputerName();
+ if(!isTest) [heading setTitle:[name stringByAppendingString:@"  ·  AirPlay 1"]];
+ NSMutableDictionary *env=[NSMutableDictionary dictionaryWithDictionary:[[NSProcessInfo processInfo] environment]];
+ [env removeObjectForKey:@"SNOW_MANUAL"];[env removeObjectForKey:@"SNOW_TEST"];
+ if(![[d objectForKey:@"auto"] boolValue]) [env setObject:@"1" forKey:@"SNOW_MANUAL"];
+ if(isTest) [env setObject:@"1" forKey:@"SNOW_TEST"];
+ [env setObject:[d objectForKey:@"uid"] forKey:@"SNOW_UID"];
+ [env setObject:[[d objectForKey:@"volume"] description] forKey:@"SNOW_VOLUME"];
+ [env setObject:[[d objectForKey:@"delay"] description] forKey:@"SNOW_DELAY"];
+ [env setObject:[[d objectForKey:@"mode"] description] forKey:@"SNOW_PROFILE"];
+ [t setEnvironment:env];
+ [t setArguments:[NSArray arrayWithObjects:@"-a",name,@"-p",[[d objectForKey:@"port"] description],@"-v",nil]];
+}
+- (void)test:(id)sender {
+ NSDictionary *d=[self values];if(!d||tester) return;
+ tester=[[NSTask alloc] init];[self prepare:tester values:d test:YES];
+ [testButton setEnabled:NO];
+ @try { [tester launch]; }
+ @catch(NSException *e){[tester release];tester=nil;[testButton setEnabled:YES];NSRunAlertPanel(@"SnowAir",@"%@",@"OK",nil,nil,[e reason]);}
+}
+- (void)cancel:(id)sender {[panel orderOut:nil];}
+- (void)apply:(id)sender {
+ NSDictionary *d=[self values];if(!d)return;
+ [[NSUserDefaults standardUserDefaults] setObject:d forKey:@"SnowSettings"];
+ [[NSUserDefaults standardUserDefaults] synchronize];[panel orderOut:nil];
+ restart=task!=nil;
+ [self toggle:nil];
+}

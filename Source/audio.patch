@@ -1,0 +1,198 @@
+--- audio_coreaudio.c
++++ audio_coreaudio.c
+@@ -41,6 +41,12 @@
+ #include <stdlib.h>
+ #include <string.h>
+ 
++#include <math.h>
++#include <unistd.h>
++static double gain = 1;
++static int profile = 1;
++static int first_sound = 1;
++static void test_tone(void);
+ static AudioUnit output_unit = NULL;
+ 
+ static AudioDeviceID current_output_device = kAudioObjectUnknown;
+@@ -100,6 +106,15 @@
+     last_render_frames = frames;
+   }
+   pthread_mutex_unlock(&buffer_mutex);
++  if (gain != 1) {
++    if (bytes_per_frame == 4) {
++      int16_t *data = (int16_t *)out;
++      for (size_t i=0; i<bytes_copied/2; i++) data[i] = (int16_t)(data[i]*gain);
++    } else {
++      int32_t *data = (int32_t *)out;
++      for (size_t i=0; i<bytes_copied/4; i++) data[i] = (int32_t)(data[i]*gain);
++    }
++  }
+   if (bytes_copied < bytes_wanted)
+     memset(out + bytes_copied, 0, bytes_wanted - bytes_copied);
+   return noErr;
+@@ -150,15 +165,15 @@
+ // The latency, in seconds, between a frame being presented to the device (the time
+ // stamp of a render) and it becoming audible.
+ static double get_device_latency(AudioDeviceID device) {
+-  double latency = -1.0;
++  double latency = 0.0;
+   if (device != kAudioObjectUnknown) {
+     Float64 device_rate = 0.0;
+     UInt32 size = sizeof(device_rate);
+     AudioObjectPropertyAddress address = {kAudioDevicePropertyNominalSampleRate,
+                                           kAudioObjectPropertyScopeGlobal,
+                                           kAudioObjectPropertyElementMain};
+-    if ((AudioObjectGetPropertyData(device, &address, 0, NULL, &size, &device_rate) == noErr) ||
+-        (device_rate >= 0.0)) {    
++    if ((AudioObjectGetPropertyData(device, &address, 0, NULL, &size, &device_rate) == noErr) &&
++        (device_rate > 0.0)) {    
+       UInt32 device_latency = 0;
+       size = sizeof(device_latency);
+       address.mSelector = kAudioDevicePropertyLatency;
+@@ -200,8 +215,17 @@
+   parse_audio_options("coreaudio", (1 << SPS_FORMAT_S32_LE) | (1 << SPS_FORMAT_S16_LE),
+                       (1 << SPS_RATE_44100) | (1 << SPS_RATE_48000), (1 << 2));
+ 
++  const char *uid = getenv("SNOW_UID");
++  if (getenv("SNOW_VOLUME")) {
++    int level = atoi(getenv("SNOW_VOLUME"));
++    if (level >= 0 && level <= 100) gain = level / 100.0;
++  }
++  if (getenv("SNOW_DELAY"))
++    config.audio_backend_latency_offset = atoi(getenv("SNOW_DELAY")) / 1000.0;
++  if (getenv("SNOW_PROFILE")) profile = atoi(getenv("SNOW_PROFILE"));
++  config.audio_backend_buffer_desired_length = profile==0 ? 0.15 : profile==2 ? 0.55 : 0.35;
+   AudioComponentDescription description = {.componentType = kAudioUnitType_Output,
+-                                           .componentSubType = kAudioUnitSubType_DefaultOutput,
++                                           .componentSubType = uid && *uid ? kAudioUnitSubType_HALOutput : kAudioUnitSubType_DefaultOutput,
+                                            .componentManufacturer = kAudioUnitManufacturer_Apple};
+   AudioComponent component = AudioComponentFindNext(NULL, &description);
+   if (component == NULL)
+@@ -209,10 +233,25 @@
+   if (AudioComponentInstanceNew(component, &output_unit) != noErr)
+     die("coreaudio: can't create the default output audio unit.");
+ 
++  if (uid && *uid) {
++    CFStringRef key = CFStringCreateWithCString(NULL,uid,kCFStringEncodingUTF8);
++    AudioDeviceID device = kAudioObjectUnknown;
++    AudioValueTranslation value = {&key,sizeof(key),&device,sizeof(device)};
++    UInt32 size = sizeof(value);
++    AudioObjectPropertyAddress addr = {kAudioHardwarePropertyDeviceForUID,kAudioObjectPropertyScopeGlobal,0};
++    OSStatus err = AudioObjectGetPropertyData(kAudioObjectSystemObject,&addr,0,NULL,&size,&value);
++    if (key) CFRelease(key);
++    if (err || !device) die("SnowAir: selected output unavailable (%d)",(int)err);
++    err = AudioUnitSetProperty(output_unit,kAudioOutputUnitProperty_CurrentDevice,kAudioUnitScope_Global,0,&device,sizeof(device));
++    if (err) die("SnowAir: cannot select output (%d)",(int)err);
++  }
++  log_output_device(1,get_current_output_device());
++  debug(1,"SnowAir: gain %.2f, profile %d, offset %.3f s",gain,profile,config.audio_backend_latency_offset);
+   AURenderCallbackStruct callback = {.inputProc = render_callback, .inputProcRefCon = NULL};
+   if (AudioUnitSetProperty(output_unit, kAudioUnitProperty_SetRenderCallback, kAudioUnitScope_Input,
+                            0, &callback, sizeof(callback)) != noErr)
+     die("coreaudio: can't set the render callback.");
++  if (getenv("SNOW_TEST")) test_tone();
+   return 0;
+ }
+ 
+@@ -283,12 +322,18 @@
+          short_format_description(requested_encoded_format), (int)status);
+     return EINVAL;
+   }
++  UInt32 quality = profile==0 ? 32 : profile==2 ? 127 : 96;
++  if (AudioUnitSetProperty(output_unit,kAudioUnitProperty_RenderQuality,kAudioUnitScope_Global,0,&quality,sizeof(quality)))
++    debug(1,"SnowAir: device uses its own conversion quality");
+   status = AudioUnitInitialize(output_unit);
+   if (status != noErr) {
+     warn("coreaudio: can't initialise the output unit (error %d).", (int)status);
+     return EIO;
+   }
+   unit_initialized = 1;
++  first_sound = 1;
++  current_output_device = kAudioObjectUnknown;
++  debug(1,"SnowAir: PCM %u Hz, %u bit, %u channels",rate,bits,channels);
+ 
+   pthread_mutex_lock(&buffer_mutex);
+   free(audio_lmb);
+@@ -310,6 +355,14 @@
+   if ((audio_lmb == NULL) || (bytes_per_frame == 0))
+     return -ENODEV;
+   size_t total_bytes_to_transfer = (size_t)samples * bytes_per_frame;
++  if (first_sound && buf) {
++    const uint8_t *pcm = buf;
++    for (size_t i=0; i<total_bytes_to_transfer; ++i) if (pcm[i]) {
++      debug(1,"SnowAir: first nonzero PCM block queued");
++      first_sound=0;
++      break;
++    }
++  }
+   while (total_bytes_to_transfer > 0) {
+     pthread_mutex_lock(&buffer_mutex);
+     size_t bytes_available = audio_size - audio_occupancy;
+@@ -331,20 +384,43 @@
+       audio_eoq = audio_lmb;
+     audio_occupancy += bytes_to_transfer;
+     pthread_mutex_unlock(&buffer_mutex);
++    buf = (uint8_t *)buf + bytes_to_transfer;
+     total_bytes_to_transfer -= bytes_to_transfer;
++    if (!unit_running && unit_initialized) {
++      OSStatus err = AudioOutputUnitStart(output_unit);
++      if (err) {
++        warn("coreaudio: cannot start output (%d)",(int)err);
++        return -EIO;
++      }
++      unit_running=1;
++    }
+     if (total_bytes_to_transfer > 0) {
+       usleep(5000);
+     }
+   }
+ 
+-  if ((!unit_running) && (unit_initialized)) {
+-    OSStatus status = AudioOutputUnitStart(output_unit);
+-    if (status == noErr)
+-      unit_running = 1;
+-    else
+-      warn("coreaudio: can't start the output unit (error %d).", (int)status);
+-  }
+   return 0;
++}
++
++// A separate receiver process exercises the same output path without RTSP.
++static void test_tone(void) {
++  int32_t fmt = CHANNELS_TO_ENCODED_FORMAT(2) | RATE_TO_ENCODED_FORMAT(44100) | SPS_FORMAT_S16_LE;
++  if (configure(fmt,NULL)) _exit(2);
++  int16_t tone[882*2];
++  for (int j=0;j<35;j++) {
++    for (int i=0;i<882;i++) {
++      int n=j*882+i;
++      double envelope = fmin(1.0,fmin(n,30869-n)/600.0);
++      tone[2*i]=tone[2*i+1]=(int16_t)(4000*envelope*sin(6.283185307*523.25*n/44100));
++    }
++    if (play(tone,882,0,0,0)) _exit(3);
++  }
++  usleep(1200000);
++  pthread_mutex_lock(&buffer_mutex);
++  int drained = audio_occupancy == 0;
++  pthread_mutex_unlock(&buffer_mutex);
++  deinit();
++  _exit(drained ? 0 : 4);
+ }
+ 
+ static int delay(long *the_delay) {
+@@ -362,15 +438,15 @@
+       frames += (long)(remaining_ns * (int64_t)frame_rate / 1000000000LL);
+   }
+   pthread_mutex_unlock(&buffer_mutex);
+-  current_output_device_latency_in_frames = 0.0;
+   AudioDeviceID output_device = get_current_output_device();
+   if (output_device != current_output_device) {
++    current_output_device_latency_in_frames = 0.0;
+     current_output_device = output_device;
+     if (current_output_device != kAudioObjectUnknown) {
+       log_output_device(1, current_output_device);
+       UInt32 transport = 0;
+       UInt32 size = sizeof(transport);
+-      AudioObjectPropertyAddress address = {};
++      AudioObjectPropertyAddress address = {0,kAudioObjectPropertyScopeGlobal,0};
+       address.mSelector = kAudioDevicePropertyTransportType;
+       if (AudioObjectGetPropertyData(current_output_device, &address, 0, NULL, &size, &transport) != noErr) {
+         debug(1, "coreaudio: couldn't get the output device's transport type.");      

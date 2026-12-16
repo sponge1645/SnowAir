@@ -12,21 +12,37 @@ static NSString *ComputerName(void) {
  return [name length] ? name : @"SnowAir";
 }
 
+#import <CoreAudio/CoreAudio.h>
+#include "Status.inc"
 @interface Controller : NSObject <NSApplicationDelegate> {
  NSStatusItem *item;
  NSMenuItem *button, *heading;
  NSTask *task;
  NSString *logPath;
- BOOL stopping;
+ BOOL stopping, restart;
+ NSWindow *panel;
+ NSTextField *alias,*port,*volumeText,*delayText;
+ NSSlider *volume,*delay;
+ NSPopUpButton *output,*mode;
+ NSButton *automatic,*testButton;
+ NSTask *tester;
 }
 @end
 @implementation Controller
+#include "Settings.inc"
 - (void)ended:(NSNotification *)note {
+ if ([note object]==tester) {
+   int status=[tester terminationStatus];[tester release];tester=nil;
+   [testButton setEnabled:YES];
+   if(status) NSRunAlertPanel(@"SnowAir",@"Тест не удался (код %d). Проверьте аудиовыход.",@"OK",nil,nil,status);
+   return;
+ }
  if ([note object]!=task) return;
- [item setTitle:stopping ? @"Air ○" : @"Air !"];
+ [item setTitle:stopping ? @" ○" : @" !"];
  [button setTitle:@"Запустить приёмник"];
  [button setEnabled:YES];
  [task release]; task=nil;
+ if(restart){restart=NO;[self toggle:nil];}
 }
 - (void)toggle:(id)sender {
  if (task) {
@@ -36,19 +52,16 @@ static NSString *ComputerName(void) {
  }
  stopping=NO;
  task=[[NSTask alloc] init];
- [task setLaunchPath:[[[NSBundle mainBundle] executablePath] stringByAppendingString:@".receiver"]];
- NSString *name = ComputerName();
- [heading setTitle:[name stringByAppendingString:@"  ·  AirPlay 1"]];
- [task setArguments:[NSArray arrayWithObjects:@"-a",name,@"-v",nil]];
+ [self prepare:task values:[self saved] test:NO];
  [[NSFileManager defaultManager] createFileAtPath:logPath contents:nil attributes:nil];
  NSFileHandle *log=[NSFileHandle fileHandleForWritingAtPath:logPath];
  if(log){[task setStandardError:log]; [task setStandardOutput:log];}
  @try {
    [task launch];
-   [item setTitle:@"Air ●"];
+   [item setTitle:@""];
    [button setTitle:@"Остановить приёмник"];
  } @catch(NSException *ex){
-   [task release]; task=nil; [item setTitle:@"Air !"];
+   [task release]; task=nil; [item setTitle:@" !"];
    NSRunAlertPanel(@"SnowAir",@"%@",@"OK",nil,nil,[ex reason]);
  }
  [log closeFile];
@@ -57,11 +70,13 @@ static NSString *ComputerName(void) {
 - (void)applicationDidFinishLaunching:(NSNotification *)note {
  logPath=[[@"~/Library/Logs/SnowAir.log" stringByExpandingTildeInPath] copy];
  item=[[[NSStatusBar systemStatusBar] statusItemWithLength:NSVariableStatusItemLength] retain];
- [item setHighlightMode:YES];
+ [item setHighlightMode:YES];[item setImage:BroadcastIcon()];
  NSMenu *menu=[[NSMenu alloc] initWithTitle:@"SnowAir"];
  [menu setAutoenablesItems:NO];
  heading=[menu addItemWithTitle:@"" action:NULL keyEquivalent:@""];
  [heading setEnabled:NO];
+ [menu addItem:[NSMenuItem separatorItem]];
+ [[menu addItemWithTitle:@"Настройки…" action:@selector(settings:) keyEquivalent:@","] setTarget:self];
  button=[menu addItemWithTitle:@"Запустить приёмник" action:@selector(toggle:) keyEquivalent:@""];
  [button setTarget:self];
  [[menu addItemWithTitle:@"Открыть журнал" action:@selector(showLog:) keyEquivalent:@""] setTarget:self];
@@ -72,6 +87,7 @@ static NSString *ComputerName(void) {
  [self toggle:nil];
 }
 - (void)applicationWillTerminate:(NSNotification *)note {
+ restart=NO; if([tester isRunning]) [tester terminate];
  if([task isRunning]) [task terminate];
 }
 @end

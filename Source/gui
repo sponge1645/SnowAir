@@ -3,7 +3,7 @@ for ARCH in i386 x86_64; do
 zig/ziglang/zig clang -target $ARCH-apple-macos10.6 -isysroot "$PWD/MacOSX10.6.sdk" -isystem "$PWD/zig/ziglang/lib/include" -fobjc-exceptions -c SnowAir.m -o menu-$ARCH.o
 crt=start.o
 if [ "$ARCH" = x86_64 ]; then crt=obj64/start.o; fi
-ctbin/bin/ld -arch $ARCH -macosx_version_min 10.6 -syslibroot "$PWD/MacOSX10.6.sdk" -o menu-$ARCH menu-$ARCH.o $crt -lSystem -lobjc -framework Cocoa -framework Foundation -framework AppKit -framework SystemConfiguration
+ctbin/bin/ld -arch $ARCH -macosx_version_min 10.6 -syslibroot "$PWD/MacOSX10.6.sdk" -o menu-$ARCH menu-$ARCH.o $crt -lSystem -lobjc -framework Cocoa -framework Foundation -framework AppKit -framework SystemConfiguration -framework CoreAudio
 done
 mkdir -p SnowAir.app/Contents/MacOS
 ctbin/bin/lipo -create menu-i386 menu-x86_64 -output SnowAir.app/Contents/MacOS/SnowAir
