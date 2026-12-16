@@ -1,0 +1,47 @@
+--- rtsp.c
++++ rtsp.c
+@@ -4630,6 +4630,10 @@
+   hints.ai_socktype = SOCK_STREAM;
+   hints.ai_flags = AI_PASSIVE;
+ 
++  const int automatic = config.port == 5000;
++  int busy;
++retry_port:
++  busy = 0;
+   snprintf(portstr, 6, "%d", config.port);
+ 
+   // debug(1,"listen socket port request is \"%s\".",portstr);
+@@ -4673,6 +4677,8 @@
+ 
+       if (!ret)
+         ret = bind(lfd, p->ai_addr, p->ai_addrlen);
++      if (!ret) ret = listen(lfd, 255);
++      if (ret && errno == EADDRINUSE) busy = 1;
+ 
+       // one of the address families will fail on some systems that
+       // report its availability. do not complain.
+@@ -4687,8 +4693,8 @@
+           family = "IPv4";
+         debug(1, "unable to listen on %s port %d. The error is: \"%s\".", family, config.port,
+               strerror(errno));
++        close(lfd);
+       } else {
+-        listen(lfd, 255);
+         nsock++;
+         sockfd = realloc(sockfd, (nsock + 1) * sizeof(int));
+         sockfd[nsock] = lfd;
+@@ -4706,7 +4712,14 @@
+ 
+   freeaddrinfo(info);
+ 
++  if (automatic && busy && config.port < 5050) {
++    for (i = 1; i <= nsock; ++i) close(sockfd[i]);
++    nsock = 0;
++    ++config.port;
++    goto retry_port;
++  }
+   if (nsock) {
++    debug(1, "SnowAir RTSP port %d", config.port);
+     int maxfd = -1;
+     fd_set fds;
+     FD_ZERO(&fds);

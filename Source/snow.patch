@@ -1,5 +1,14 @@
---- -	2026-12-16 23:24:38.157063331 +0300
-+++ shairport-sync-5.8.2/shairport.c	2026-12-16 23:21:54.878608672 +0300
+--- shairport.c
++++ shairport.c
+@@ -2199,7 +2199,7 @@
+   config.service_type = APST_classic;
+ #endif
+ 
+-  config.service_name = service_name(raw_service_name);
++  config.service_name = raw_service_name && strlen(raw_service_name) <= 50 ? strdup(raw_service_name) : service_name(raw_service_name);
+ 
+ #ifdef CONFIG_MQTT
+   // mqtt topic was not set. As we have the service name just now, set it
 @@ -2564,7 +2564,7 @@
      // write the configuration into a memory buffer, with no pipe and no fixed-size buffer
      char *config_text = NULL;

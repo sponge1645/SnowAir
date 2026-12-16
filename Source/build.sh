@@ -4,6 +4,7 @@
 set -e
 for f in *.tgz; do tar xzf "$f"; done
 patch shairport-sync-5.8.2/shairport.c < snow.patch
+patch shairport-sync-5.8.2/rtsp.c < ports.patch
 export ARCH=x86_64
 bash compile
 bash link
