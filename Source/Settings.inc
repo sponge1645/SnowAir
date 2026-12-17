@@ -40,6 +40,8 @@
  return b;
 }
 - (void)update:(id)sender {
+ if(sender==mode) [bufferSize setIntValue:snow_preset((int)[mode indexOfSelectedItem])];
+ [bufferText setStringValue:[NSString stringWithFormat:@"%d мс",[bufferSize intValue]]];
  [port setEnabled:![automatic state]];
  [volumeText setStringValue:[NSString stringWithFormat:@"%d %%",[volume intValue]]];
  [delayText setStringValue:[NSString stringWithFormat:@"%+d мс",[delay intValue]]];
@@ -51,25 +53,29 @@
 }
 - (void)settings:(id)sender {
  if(!panel){
-   panel=[[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,490,370) styleMask:NSTitledWindowMask|NSClosableWindowMask backing:NSBackingStoreBuffered defer:NO];
+   panel=[[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,490,410) styleMask:NSTitledWindowMask|NSClosableWindowMask backing:NSBackingStoreBuffered defer:NO];
    [panel setReleasedWhenClosed:NO];[panel setTitle:@"SnowAir — Настройки"];[panel center];
-   NSArray *names=[NSArray arrayWithObjects:@"Имя приёмника",@"Порт AirPlay",@"Аудиовыход",@"Громкость",@"Задержка",@"Режим звука",nil];
-   for(int i=0;i<6;i++) [self label:[names objectAtIndex:i] x:10 y:316-40*i w:145];
-   alias=[self control:[NSTextField class] x:166 y:320 w:300];
+   NSArray *names=[NSArray arrayWithObjects:@"Имя приёмника",@"Порт AirPlay",@"Аудиовыход",@"Громкость",@"Задержка",@"Режим звука",@"Буфер",nil];
+   for(int i=0;i<7;i++) [self label:[names objectAtIndex:i] x:10 y:356-40*i w:145];
+   alias=[self control:[NSTextField class] x:166 y:360 w:300];
    [alias setToolTip:@"Оставьте пустым для имени компьютера. Длинные имена сокращаются, чтобы поместилась подпись канала."];
-   port=[self control:[NSTextField class] x:166 y:280 w:92];
-   automatic=[self control:[NSButton class] x:272 y:280 w:190];
+   port=[self control:[NSTextField class] x:166 y:320 w:92];
+   automatic=[self control:[NSButton class] x:272 y:320 w:190];
    [automatic setButtonType:NSSwitchButton];[automatic setTitle:@"Автоматически"];
    [automatic setTarget:self];[automatic setAction:@selector(update:)];
-   output=[self control:[NSPopUpButton class] x:163 y:240 w:306];
-   volume=[self slider:200 low:0 high:100];volumeText=[self label:@"" x:381 y:196 w:85];
-   delay=[self slider:160 low:-500 high:500];delayText=[self label:@"" x:381 y:156 w:85];
+   output=[self control:[NSPopUpButton class] x:163 y:280 w:306];
+   volume=[self slider:240 low:0 high:100];volumeText=[self label:@"" x:381 y:236 w:85];
+   delay=[self slider:200 low:-500 high:500];delayText=[self label:@"" x:381 y:196 w:85];
    [delay setToolTip:@"Поправка к задержке AirPlay от −500 до +500 мс. Положительные значения откладывают звук."];
    [alias setToolTip:@"Оставьте пустым для системного имени компьютера."];
    [delay setNumberOfTickMarks:41];[delay setAllowsTickMarkValuesOnly:YES];
-   mode=[self control:[NSPopUpButton class] x:163 y:120 w:306];
-   [mode setToolTip:@"Размер буфера и качество преобразования частоты. Темп музыки не меняется."];
-   [mode addItemsWithTitles:[NSArray arrayWithObjects:@"Быстрый · 150 мс",@"Баланс · 350 мс",@"Качество · 550 мс",nil]];
+   mode=[self control:[NSPopUpButton class] x:163 y:160 w:306];
+   [mode setToolTip:@"Режим задаёт начальный размер буфера и качество преобразования AirPlay. Буфер можно изменить отдельно."];
+   [mode addItemsWithTitles:[NSArray arrayWithObjects:@"Быстрый",@"Баланс",@"Качество",@"Стабильный",nil]];
+   [mode setTarget:self];[mode setAction:@selector(update:)];
+   bufferSize=[self slider:120 low:100 high:3000];bufferText=[self label:@"" x:381 y:116 w:93];
+   [bufferSize setNumberOfTickMarks:59];[bufferSize setAllowsTickMarkValuesOnly:YES];
+   [bufferSize setToolTip:@"Общий запас для AirPlay и DLNA. В AirPlay всё свыше 550 мс увеличивает задержку."];
    ipv4=[self control:[NSButton class] x:166 y:89 w:280];
    [ipv4 setButtonType:NSSwitchButton];[ipv4 setTitle:@"Только IPv4"];
    [ipv4 setToolTip:@"Отключает IPv6 для AirPlay. Для UPnP всегда используется IPv4."];
@@ -87,6 +93,8 @@
  [volume setIntValue:[[d objectForKey:@"volume"] intValue]];
  [delay setIntValue:[[d objectForKey:@"delay"] intValue]];
  [mode selectItemAtIndex:[[d objectForKey:@"mode"] intValue]];
+ int ms=[[d objectForKey:@"bufferMs"] intValue];
+ [bufferSize setIntValue:ms>=100 && ms<=3000 ? ms : snow_preset((int)[mode indexOfSelectedItem])];
  [output removeAllItems];[output addItemWithTitle:@"Системный выход"];[[output lastItem] setRepresentedObject:@""];
  for(NSArray *pair in [self outputs]){
    NSMenuItem *m=[[[NSMenuItem alloc] initWithTitle:[pair objectAtIndex:0] action:NULL keyEquivalent:@""] autorelease];
@@ -106,7 +114,7 @@
  if([name lengthOfBytesUsingEncoding:NSUTF8StringEncoding]>50 || (![automatic state] && ([p intValue]<1024 || [p intValue]>65535 || [p rangeOfCharacterFromSet:[[NSCharacterSet decimalDigitCharacterSet] invertedSet]].location!=NSNotFound))){
    NSRunAlertPanel(@"SnowAir",@"Имя до 50 байт UTF-8. Порт от 1024 до 65535.",@"OK",nil,nil);return nil;
  }
- return [NSDictionary dictionaryWithObjectsAndKeys:name,@"name",[NSNumber numberWithBool:[ipv4 state]],@"ipv4",[automatic state]?@"5000":[NSString stringWithFormat:@"%d",[p intValue]],@"port",[NSNumber numberWithBool:[automatic state]],@"auto",[NSNumber numberWithInt:[volume intValue]],@"volume",[NSNumber numberWithInt:[delay intValue]],@"delay",[NSNumber numberWithInt:[mode indexOfSelectedItem]],@"mode",[[output selectedItem] representedObject],@"uid",nil];
+ return [NSDictionary dictionaryWithObjectsAndKeys:name,@"name",[NSNumber numberWithBool:[ipv4 state]],@"ipv4",[automatic state]?@"5000":[NSString stringWithFormat:@"%d",[p intValue]],@"port",[NSNumber numberWithBool:[automatic state]],@"auto",[NSNumber numberWithInt:[volume intValue]],@"volume",[NSNumber numberWithInt:[delay intValue]],@"delay",[NSNumber numberWithInt:[mode indexOfSelectedItem]],@"mode",[NSNumber numberWithInt:[bufferSize intValue]],@"bufferMs",[[output selectedItem] representedObject],@"uid",nil];
 }
 - (void)prepare:(NSTask*)t values:(NSDictionary*)d test:(BOOL)isTest {
  [t setLaunchPath:[[NSBundle mainBundle] executablePath]];
@@ -137,6 +145,9 @@
  [env setObject:[[d objectForKey:@"volume"] description] forKey:@"SNOW_VOLUME"];
  [env setObject:[[d objectForKey:@"delay"] description] forKey:@"SNOW_DELAY"];
  [env setObject:[[d objectForKey:@"mode"] description] forKey:@"SNOW_PROFILE"];
+ int ms=[[d objectForKey:@"bufferMs"] intValue];
+ if(ms<100||ms>3000) ms=snow_preset([[d objectForKey:@"mode"] intValue]);
+ [env setObject:[NSString stringWithFormat:@"%d",isTest ? 150 : ms] forKey:@"SNOW_BUFFER"];
  [t setEnvironment:env];
  [t setArguments:[NSArray arrayWithObjects:@"--snow-receiver",@"-a",[name stringByAppendingString:@" · AirPlay"],@"-p",[[d objectForKey:@"port"] description],@"-v",nil]];
 }

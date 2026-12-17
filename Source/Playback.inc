@@ -1,0 +1,186 @@
+// A bounded queue between the potentially blocking HTTP decoder and the
+// device feeder. Only the latter touches AudioQueue and applies volume.
+// Each block holds 1024 stereo frames, except the last block of a file.
+typedef struct {
+  pthread_t thread;
+  pthread_mutex_t mutex;
+  pthread_cond_t changed;
+  PcmBlock *blocks;
+  Stream *stream;
+  int count, capacity, head, done, broken, queued_bytes;
+  unsigned underruns;
+} Playback;
+
+static int device_empty(Stream *s) {
+#ifdef __APPLE__
+  pthread_mutex_lock(&s->qlock);
+  int empty = s->available == 4;
+  pthread_mutex_unlock(&s->qlock);
+  return empty;
+#else
+  return 1;
+#endif
+}
+
+static void *feed_device(void *ctx) {
+  Playback *p = ctx;
+  Stream *s = p->stream;
+  int waiting = 1, resumed = 0;
+  snow_audio_priority("DLNA output");
+  const char *gain = getenv("SNOW_VOLUME");
+  int master = gain ? atoi(gain) : 100;
+  if (master < 0 || master > 100)
+    master = 100;
+  while (!cancelled(s)) {
+    pthread_mutex_lock(&lock);
+    int hold = paused, scale = mute ? 0 : level * master;
+    pthread_mutex_unlock(&lock);
+    if (hold) {
+      resumed = 1;
+      usleep(10000);
+      continue;
+    }
+
+    pthread_mutex_lock(&p->mutex);
+    int count = p->count, done = p->done;
+    if (!count && done) {
+      pthread_mutex_unlock(&p->mutex);
+      break;
+    }
+    if (!count || (waiting && !done && count < p->capacity)) {
+      if (!waiting && !count && device_empty(s)) {
+        waiting = 1;
+        if (!resumed)
+          p->underruns++;
+        pthread_mutex_unlock(&p->mutex);
+#ifdef __APPLE__
+        if (s->started && AudioQueuePause(s->queue) == noErr)
+          s->started = 0;
+#endif
+        fprintf(stderr, "SnowAir: UPnP buffering, underruns=%u\n",
+                p->underruns);
+      } else {
+        // Timed polling only while the device drains. The decoder signals
+        // on new data, end of stream and cancellation.
+        if (waiting)
+          pthread_cond_wait(&p->changed, &p->mutex);
+        pthread_mutex_unlock(&p->mutex);
+        if (!waiting)
+          usleep(4000);
+      }
+      continue;
+    }
+    PcmBlock block = p->blocks[p->head];
+    p->head = (p->head + 1) % p->capacity;
+    int prefill = (int)((int64_t)p->queued_bytes * 250 / s->rate);
+    p->queued_bytes -= block.bytes;
+    p->count--;
+    pthread_cond_signal(&p->changed);
+    pthread_mutex_unlock(&p->mutex);
+    if (waiting) {
+      fprintf(stderr,
+              "SnowAir: UPnP playing PCM %d Hz, prefill=%d ms, underruns=%u\n",
+              s->rate, prefill, p->underruns);
+      waiting = 0;
+    }
+    resumed = 0;
+    for (int i = 0; i < block.bytes; i += 2) {
+      int16_t val =
+          (int16_t)(block.data[i + s->raw] | block.data[i + 1 - s->raw] << 8);
+      val = (int16_t)(val * scale / 10000);
+      memcpy(block.data + i, &val, 2);
+    }
+    if (!output(s, block.data, block.bytes)) {
+      pthread_mutex_lock(&p->mutex);
+      p->broken = 1;
+      pthread_cond_signal(&p->changed);
+      pthread_mutex_unlock(&p->mutex);
+      break;
+    }
+    pthread_mutex_lock(&lock);
+    if (generation == s->ticket) {
+      sample_rate = s->rate;
+      frames += block.bytes / 4;
+    }
+    pthread_mutex_unlock(&lock);
+  }
+  return NULL;
+}
+
+static int open_output(Stream *s) {
+  if (!device_open(s))
+    return 0;
+  Playback *p = calloc(1, sizeof(*p));
+  if (!p)
+    return 0;
+  p->stream = s;
+  int ms = snow_buffer_ms();
+  p->capacity = (int)(((int64_t)ms * s->rate + 1023999) / 1024000);
+  p->blocks = calloc(p->capacity, sizeof(PcmBlock));
+  if (!p->blocks) {
+    free(p);
+    return 0;
+  }
+  pthread_mutex_init(&p->mutex, NULL);
+  pthread_cond_init(&p->changed, NULL);
+  if (pthread_create(&p->thread, NULL, feed_device, p)) {
+    pthread_cond_destroy(&p->changed);
+    pthread_mutex_destroy(&p->mutex);
+    free(p->blocks);
+    free(p);
+    return 0;
+  }
+  s->fifo = p;
+  fprintf(stderr, "SnowAir: UPnP buffering, target=%d ms, rate=%d Hz\n", ms,
+          s->rate);
+  return 1;
+}
+
+static int submit(Stream *s) {
+  int n = (int)s->used & ~3;
+  if (cancelled(s))
+    return 0;
+  if (!n)
+    return 1;
+  Playback *p = s->fifo;
+  pthread_mutex_lock(&p->mutex);
+  while (p->count == p->capacity && !p->broken && !cancelled(s)) {
+    // A stopped or paused renderer must be able to cancel a full queue.
+    pthread_mutex_unlock(&p->mutex);
+    usleep(4000);
+    pthread_mutex_lock(&p->mutex);
+  }
+  if (p->broken || cancelled(s)) {
+    pthread_mutex_unlock(&p->mutex);
+    return 0;
+  }
+  PcmBlock *block = &p->blocks[(p->head + p->count) % p->capacity];
+  memcpy(block->data, s->pcm, n);
+  block->bytes = n;
+  p->queued_bytes += n;
+  p->count++;
+  pthread_cond_signal(&p->changed);
+  pthread_mutex_unlock(&p->mutex);
+  s->used = 0;
+  return 1;
+}
+
+static int finish_output(Stream *s) {
+  Playback *p = s->fifo;
+  int ok = 1;
+  if (p) {
+    pthread_mutex_lock(&p->mutex);
+    p->done = 1;
+    pthread_cond_signal(&p->changed);
+    pthread_mutex_unlock(&p->mutex);
+    pthread_join(p->thread, NULL);
+    ok = !p->broken;
+    fprintf(stderr, "SnowAir: DLNA summary underruns=%u\n", p->underruns);
+    pthread_cond_destroy(&p->changed);
+    pthread_mutex_destroy(&p->mutex);
+    free(p->blocks);
+    free(p);
+  }
+  close_output(s);
+  return ok;
+}

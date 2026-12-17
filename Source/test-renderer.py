@@ -22,6 +22,8 @@ wave = struct.pack('<4sI4s4sIHHIIHH4sI', b'RIFF', 0xffffffff, b'WAVE', b'fmt ', 
 
 notifications = queue.Queue()
 ranged = threading.Event()
+pieces = queue.Queue()
+ack = queue.Queue()
 
 class Stream(http.server.BaseHTTPRequestHandler):
     def do_NOTIFY(self):
@@ -53,12 +55,23 @@ class Stream(http.server.BaseHTTPRequestHandler):
             try: self.wfile.write(data[start:])
             except (ConnectionResetError, BrokenPipeError): pass
             return
+        if self.path == '/jitter':
+            self.send_response(200)
+            self.send_header('Content-Type','audio/wav')
+            self.end_headers()
+            self.wfile.write(wave)
+            while True:
+                data=pieces.get(timeout=5)
+                if not data: return
+                self.wfile.write(data)
+                ack.put(True)
         if self.path == '/live':
             self.send_response(200)
             self.end_headers()
-            self.wfile.write(wave + pcm[:4096])
+            self.wfile.write(wave + pcm * 10)
             self.connection.settimeout(5)
-            self.connection.recv(1)
+            try: self.connection.recv(1)
+            except ConnectionResetError: pass
             return
         self.send_response(200)
         self.send_header('Content-Type', 'audio/L16;rate=44100;channels=2' if raw else 'audio/vnd.wave;codec=1')
@@ -97,6 +110,38 @@ def check(proc, source):
     soap('SetAVTransportURI','<CurrentURI>file:///bad</CurrentURI>',status=500)
     for bad in ('http://203.0.113.11/media','http://127.0.0.1@invalid/','http://169.254.169.254/file','https://example.org/path'):
         soap('SetAVTransportURI','<CurrentURI>'+bad+'</CurrentURI>',status=500)
+    # The Linux sink drains immediately. A controlled gap lets us check both
+    # starting and refilling, with an exact byte comparison across the gap.
+    soap('SetAVTransportURI',f'<CurrentURI>http://127.0.0.1:{source.server_port}/jitter</CurrentURI>')
+    soap('Play')
+    def send(data):
+        pieces.put(data)
+        assert ack.get(timeout=3)
+    def read_pcm(n):
+        data = bytearray()
+        while len(data)<n:
+            assert select.select([proc.stdout],[],[],3)[0],len(data)
+            chunk = os.read(proc.stdout.fileno(),n-len(data))
+            assert chunk
+            data.extend(chunk)
+        return data
+    def logged(message):
+        while True:
+            assert select.select([proc.stderr],[],[],3)[0] and proc.poll() is None,message
+            if message in proc.stderr.readline(): break
+    for i in range(2):
+        # Default 350 ms at 44100 Hz requires 16 blocks of 1024 frames.
+        part=pcm[i*8:i*8+4096]
+        send(part*15)
+        assert not select.select([proc.stdout],[],[],0.12)[0]
+        send(part)
+        assert read_pcm(65536)==part*16
+        logged(b'buffering, underruns='+str(i+1).encode())
+    send(pcm)
+    pieces.put(b'')
+    assert read_pcm(len(pcm))==pcm
+    logged(b'DLNA summary underruns=2')
+    print('DLNA prefill, two stalls, recovery and short tail OK')
     event='/events/RenderingControl'
     http_request('SUBSCRIBE',event,headers={'NT':'upnp:event','CALLBACK':'<http://127.0.0.2/>'},expected=412)
     sid=http_request('SUBSCRIBE',event,headers={'NT':'upnp:event','CALLBACK':f'<http://127.0.0.1:{source.server_port}/notify>'})['SID']
@@ -194,6 +239,8 @@ int main(int argc,char **argv){return run_receiver(argc,argv);}
     def worker(mode, tone=False):
         env=dict(os.environ,SNOW_UPNP_UUID='01234567-0123-4123-bcde-123456789abc',SNOW_UPNP_NAME=name)
         env.pop('SNOW_TEST',None)
+        env.pop('SNOW_PROFILE',None)
+        env.pop('SNOW_BUFFER',None)
         env.pop('SNOW_CHANNELS',None)
         if mode: env['SNOW_CHANNELS']=mode
         if tone: env['SNOW_TEST']='1'

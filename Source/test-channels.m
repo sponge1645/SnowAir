@@ -39,6 +39,23 @@ int snow_receiver_main(int argc, char **argv) { abort(); }
   [menu setAutoenablesItems:NO];
   channel = [menu addItemWithTitle:@"AirPlay" action:NULL keyEquivalent:@""];
   renderer = [menu addItemWithTitle:@"DLNA" action:NULL keyEquivalent:@""];
+  [self settings:nil];
+  [panel orderOut:nil];
+  assert([bufferSize intValue] == 350);
+  [mode selectItemAtIndex:3];
+  [self update:mode];
+  assert([bufferSize intValue] == 1500);
+  NSTask *probe = [[[NSTask alloc] init] autorelease];
+  for (int ms = 100; ms <= 3000; ms += 50) {
+    [bufferSize setIntValue:ms];
+    [self update:bufferSize];
+    NSDictionary *settings = [self values];
+    assert([[settings objectForKey:@"bufferMs"] intValue] == ms);
+    [self prepare:probe values:settings test:NO];
+    assert([[[probe environment] objectForKey:@"SNOW_BUFFER"] intValue] == ms);
+  }
+  [self prepare:probe values:[self values] test:YES];
+  assert([[[probe environment] objectForKey:@"SNOW_BUFFER"] intValue] == 150);
   [self addChannelMenu:menu];
   [self addLoginItem:menu];
   [self menuNeedsUpdate:menu];

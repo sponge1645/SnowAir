@@ -24,6 +24,7 @@ jobs:
           fi
           cd Source
           bash codecs.sh linux
+          python3 test-air-buffer.py
           timeout 60 python3 test-renderer.py
       - run: bash ci.sh
       - uses: actions/upload-artifact@v4
@@ -72,8 +73,10 @@ jobs:
           sha256sum "$file" "$modern" > SHA256SUMS
           gh release create "$VERSION" "$file" "$modern" SHA256SUMS --target "$GITHUB_SHA" --prerelease --title "SnowAir $VERSION · Snow Leopard & Sequoia" --notes "macOS 15+ (Intel and Apple Silicon) — **$modern**. Separate app identity, ad hoc signature and UDP path diagnostics. No Developer ID or notarization. Local network permission is required. Tested builds do not guarantee LAN playback.
 
-          Snow Leopard (Intel i386/x86_64) — **$file**. Legacy unsigned build. Choose both channels (default), AirPlay only or UPnP / DLNA only in the SnowAir menu. Switching restarts a running receiver. Only enabled channels are advertised. Optional launch at login uses your saved channel selection. No password. Use only on a trusted LAN.
+          Snow Leopard (Intel i386/x86_64) — **$file**. Legacy unsigned build. Use only on a trusted LAN. No password.
 
-          В меню SnowAir → «Каналы» выберите «Оба канала», «Только AirPlay» или «Только UPnP / DLNA». Выбор сохраняется. При смене режима звук прервётся. Обновите список устройств и подключитесь заново. Для автозапуска при входе поставьте галочку «Запустить при старте системы».
+          New shared buffer control (100–3000 ms), DLNA prefill, recovery after starvation, audio thread priority requests and diagnostics. Existing profiles keep their previous defaults. Playback on a physical USB DAC remains unverified.
+
+          При хрипах откройте «Настройки» → «Режим звука» → «Стабильный» (1500 мс), нажмите «Применить» и подключитесь заново. Для AirPlay это добавит 950 мс к задержке. Для DLNA приёмник накопит звук перед стартом и после опустошения очереди. При повторном сбое сохраните журнал до перезапуска.
 
           Для macOS 15 и новее выбирайте **$modern**. Закройте старую версию, перенесите приложение в Программы, запустите через Finder и разрешите локальную сеть для SnowAir Sequoia. Настройки отдельные. Для Snow Leopard используйте **$file**."

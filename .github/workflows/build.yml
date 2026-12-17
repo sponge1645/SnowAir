@@ -20,6 +20,7 @@ jobs:
           fi
           cd Source
           bash codecs.sh linux
+          python3 test-air-buffer.py
           timeout 60 python3 test-renderer.py
       - run: bash ci.sh
       - uses: actions/upload-artifact@v4

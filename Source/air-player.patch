@@ -1,0 +1,61 @@
+--- player.c
++++ player.c
+@@ -2108,2 +2108,5 @@
+ // get the next frame, when available. return 0 if underrun/stream reset.
++#include "../Buffer.h"
++extern unsigned snow_gap_count(void);
++extern int snow_take_starvation(void);
+ static abuf_t *buffer_get_frame(rtsp_conn_info *conn, int resync_requested) {
+@@ -2366,2 +2369,3 @@
+           conn->ab_read++;
++          conn->missing_packets++;
+           conn->last_seqno_read++; // don' let it trigger the missing packet warning...
+@@ -2374,3 +2378,10 @@
+         curframe = conn->audio_buffer + BUFIDX(conn->ab_read);
++        if (snow_take_starvation()) {
++          // Use Shairport's existing timed prefill. Old packets have already
++          // been discarded above, so do not replay stale audio after a gap.
++          resync_requested = 1;
++          debug(1, "SnowAir: AirPlay refilling after underrun");
++        }
+         if (resync_requested != 0) {
++          resync_requested = 0;
+           /*
+@@ -2611,2 +2622,8 @@
+                         // just add the remaining silence needed and end buffering
++                        // Do not block play() on a full ring with ab_mutex held.
++                        // Waiting on flowcontrol instead lets RTP accept packets.
++                        if (exact_frame_gap >= fs && dac_delay >=
++                            config.audio_backend_buffer_desired_length *
++                            RATE_FROM_ENCODED_FORMAT(config.current_output_configuration))
++                          fs = 0;
+                         if (exact_frame_gap < fs) {
+@@ -3432,5 +3449,14 @@
+
++static void snow_packet_report(rtsp_conn_info *conn) {
++  pthread_mutex_lock(&conn->ab_mutex);
++  uint64_t missing = conn->missing_packets, late = conn->late_packets;
++  uint64_t too_late = conn->too_late_packets, retries = conn->resend_requests;
++  pthread_mutex_unlock(&conn->ab_mutex);
++  debug(1, "SnowAir: AirPlay session %d missing=%" PRIu64 " late=%" PRIu64
++        " too_late=%" PRIu64 " resend_requests=%" PRIu64 " output_underruns_total=%u",
++        conn->connection_number, missing, late, too_late, retries, snow_gap_count());
++}
+ void player_thread_cleanup_handler(void *arg) {
+   rtsp_conn_info *conn = (rtsp_conn_info *)arg;
+-  // debug(1, "Connection %d: player_thread_cleanup_handler start.", conn->connection_number);
++  snow_packet_report(conn);
+
+@@ -3582,2 +3608,4 @@
+ void *player_thread_func(void *arg) {
++  snow_audio_priority("AirPlay player");
++  uint64_t snow_next_report = 0;
+   rtsp_conn_info *conn = (rtsp_conn_info *)arg;
+@@ -3862,2 +3890,7 @@
+
++    uint64_t snow_now = get_absolute_time_in_ns();
++    if (snow_now >= snow_next_report) {
++      if (snow_next_report) snow_packet_report(conn);
++      snow_next_report = snow_now + 10000000000ULL;
++    }
+     abuf_t *inframe = buffer_get_frame(

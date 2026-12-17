@@ -1,4 +1,4 @@
-Unofficial SnowAir 0.4.1. Original launcher, UPnP renderer and build scripts may be
+Unofficial SnowAir 0.5.0. Original launcher, UPnP renderer and build scripts may be
 used, modified and redistributed under the MIT license (see s.tgz LICENSES).
 s.tgz: mikebrady/shairport-sync 5.8.2, see source headers and LICENSES.
 Diagnostics configuration dump disabled. See snow.patch and flags.h.

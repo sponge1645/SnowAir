@@ -8,6 +8,8 @@ patch "$S/rtsp.c" < ports.patch
 patch "$S/rtp.c" < network.patch
 patch "$S/audio_coreaudio.c" < audio.patch
 patch "$S/audio_coreaudio.c" < dual.patch
+patch shairport-sync-5.8.2/audio_coreaudio.c < air-buffer.patch
+patch shairport-sync-5.8.2/player.c < air-player.patch
 patch "$S/rtp.c" < route.patch
 # Use system time, CoreAudio constants and the standard macOS runtime.
 grep -E '^#define (CONFIG_|PACKAGE_VERSION|SYSCONFDIR)|^#include' flags.h > "$S/config.h"

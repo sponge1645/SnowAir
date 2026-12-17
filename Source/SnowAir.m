@@ -17,6 +17,7 @@ static NSString *ComputerName(void) {
 #import <CoreAudio/CoreAudio.h>
 #include "Status.inc"
 #include "Login.inc"
+#include "Buffer.h"
 @interface Controller : NSObject <NSApplicationDelegate, NSNetServiceBrowserDelegate, NSMenuDelegate> {
  NSStatusItem *item;
  NSMenu *channelMenu;
@@ -26,8 +27,8 @@ static NSString *ComputerName(void) {
  BOOL stopping, restart, showNetwork;
  NSNetServiceBrowser *browser;
  NSWindow *panel;
- NSTextField *alias,*port,*volumeText,*delayText;
- NSSlider *volume,*delay;
+ NSTextField *alias,*port,*volumeText,*delayText,*bufferText;
+ NSSlider *volume,*delay,*bufferSize;
  NSPopUpButton *output,*mode;
  NSButton *automatic,*ipv4,*testButton;
  NSTask *tester;
@@ -178,6 +179,7 @@ static NSString *ComputerName(void) {
    if([line rangeOfString:@"SnowAir: UPnP "].location!=NSNotFound){
      if([line rangeOfString:@"unavailable"].location!=NSNotFound) upnp=@"Недоступен";
      if([line rangeOfString:@"connecting"].location!=NSNotFound) upnp=@"Подключение…";
+     if([line rangeOfString:@"buffering"].location!=NSNotFound) upnp=@"Заполнение буфера…";
      if([line rangeOfString:@"playing PCM"].location!=NSNotFound) upnp=@"Воспроизведение";
      if([line rangeOfString:@"paused"].location!=NSNotFound) upnp=@"Пауза";
      if([line rangeOfString:@"stopped"].location!=NSNotFound) upnp=@"Ожидание";
@@ -237,7 +239,7 @@ int main(int argc,char **argv){
  // handlers, exit hooks and audio threads isolated from the Cocoa event loop.
  if(argc>1 && strcmp(argv[1],"--snow-receiver")==0){
    argv[1]=argv[0];
-   fprintf(stderr,"SnowAir 0.4.1: integrated receiver, pid %d, IPv4 only %s, manual port %s, channels %s\n",
+   fprintf(stderr,"SnowAir 0.5.0: integrated receiver, pid %d, IPv4 only %s, manual port %s, channels %s\n",
      (int)getpid(),getenv("SNOW_IPV4")?"yes":"no",getenv("SNOW_MANUAL")?"yes":"no",
      getenv("SNOW_CHANNELS")?getenv("SNOW_CHANNELS"):"both");
    return run_receiver(argc-1,argv+1);

@@ -23,8 +23,9 @@
 #include <AudioToolbox/AudioToolbox.h>
 #endif
 
+#include "Buffer.h"
 #define GROUP "239.255.255.250"
-#define SERVER "MacOS/10.6 UPnP/1.0 SnowAir/0.4"
+#define SERVER "MacOS/10.6 UPnP/1.0 SnowAir/0.5"
 #define SERVICE "urn:schemas-upnp-org:service:"
 #define DEVICE "urn:schemas-upnp-org:device:MediaRenderer:1"
 #define SINK                                                                   \
@@ -116,7 +117,9 @@ void snow_air(int active) {
   pthread_mutex_unlock(&lock);
 }
 
+typedef struct { int bytes; unsigned char data[4096]; } PcmBlock;
 typedef struct {
+  void *fifo;
   unsigned ticket;
   int rate, raw, ready;
   unsigned char header[65536], pcm[4096];
@@ -142,7 +145,7 @@ static void returned(void *ctx, AudioQueueRef queue, AudioQueueBufferRef buf) {
   s->freebuf[s->available++] = buf;
   pthread_mutex_unlock(&s->qlock);
 }
-static int open_output(Stream *s) {
+static int device_open(Stream *s) {
   AudioStreamBasicDescription fmt = {0};
   fmt.mFormatID = kAudioFormatLinearPCM;
   fmt.mSampleRate = s->rate;
@@ -172,7 +175,7 @@ static int open_output(Stream *s) {
   }
   return 1;
 }
-static int output(Stream *s, int bytes) {
+static int output(Stream *s, unsigned char *pcm, int bytes) {
   AudioQueueBufferRef b = NULL;
   for (int i = 0; i < 600 && !cancelled(s); i++) {
     pthread_mutex_lock(&s->qlock);
@@ -185,7 +188,7 @@ static int output(Stream *s, int bytes) {
   }
   if (!b)
     return 0;
-  memcpy(b->mAudioData, s->pcm, bytes);
+  memcpy(b->mAudioData, pcm, bytes);
   b->mAudioDataByteSize = bytes;
   if (AudioQueueEnqueueBuffer(s->queue, b, 0, NULL))
     return 0;
@@ -213,50 +216,14 @@ static void close_output(Stream *s) {
 }
 #else
 // Linux integration test sink
-static int open_output(Stream *s) { return 1; }
-static int output(Stream *s, int bytes) {
-  return fwrite(s->pcm, 1, bytes, stdout) == (size_t)bytes && !fflush(stdout);
+static int device_open(Stream *s) { return 1; }
+static int output(Stream *s, unsigned char *pcm, int bytes) {
+  return fwrite(pcm, 1, bytes, stdout) == (size_t)bytes && !fflush(stdout);
 }
 static void close_output(Stream *s) {}
 #endif
 
-static int submit(Stream *s) {
-  if (cancelled(s))
-    return 0;
-  pthread_mutex_lock(&lock);
-  while (s->ticket == generation && paused)
-    pthread_cond_wait(&command, &lock);
-  pthread_mutex_unlock(&lock);
-  if (cancelled(s))
-    return 0;
-  int n = (int)s->used & ~3;
-  if (!n)
-    return 1;
-  pthread_mutex_lock(&lock);
-  int scale = mute ? 0 : level;
-  pthread_mutex_unlock(&lock);
-  const char *gain = getenv("SNOW_VOLUME");
-  int master = gain ? atoi(gain) : 100;
-  if (master >= 0 && master <= 100)
-    scale = scale * master / 100;
-  for (int i = 0; i < n; i += 2) {
-    int16_t val = (int16_t)(s->pcm[i + s->raw] | s->pcm[i + 1 - s->raw] << 8);
-    val = (int16_t)(val * scale / 100);
-    memcpy(s->pcm + i, &val, 2);
-  }
-  if (!output(s, n))
-    return 0;
-  pthread_mutex_lock(&lock);
-  if (generation == s->ticket) {
-    if (!frames && !paused)
-      fprintf(stderr, "SnowAir: UPnP playing PCM %d Hz\n", s->rate);
-    sample_rate = s->rate;
-    frames += n / 4;
-  }
-  pthread_mutex_unlock(&lock);
-  s->used = 0;
-  return 1;
-}
+#include "Playback.inc"
 static unsigned le32(const unsigned char *p) {
   return p[0] | (p[1] << 8) | (p[2] << 16) | ((unsigned)p[3] << 24);
 }
@@ -290,6 +257,7 @@ static int wav(Stream *s) {
 }
 #include "Media.inc"
 static void *player(void *unused) {
+  snow_audio_priority("DLNA decoder");
   for (;;) {
     char url[sizeof(uri)];
     Stream s = {0};
@@ -304,7 +272,7 @@ static void *player(void *unused) {
     pthread_mutex_init(&s.qlock, NULL);
 #endif
     int ok = play_media(&s, url, offset);
-    close_output(&s);
+    if (!finish_output(&s)) ok=0;
     pthread_mutex_lock(&lock);
     if (generation == s.ticket) {
       int bad = !ok || !frames;

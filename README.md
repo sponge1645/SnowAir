@@ -2,7 +2,7 @@
 
 SnowAir receives audio over **AirPlay 1** and **UPnP AV / DLNA**. Both start by default. For example, a Mac named Studio advertises `Studio · AirPlay` and `Studio · UPnP / DLNA`. The menu shows each channel's status. If a sender merges or replaces them, open **Каналы** in the SnowAir menu and choose **Только AirPlay** or **Только UPnP / DLNA**. Only the chosen receiver runs and advertises. Select **Оба канала** to restore both. The choice persists across launches. Switching interrupts playback and restarts a running receiver. Refresh the device list if the sender cached the previous service. The selected output and master volume apply to both channels. AirPlay takes priority and stops UPnP playback. Disconnect AirPlay before starting a new UPnP stream.
 
-On Windows, try [Stream To Speaker](https://github.com/Mihonarium/StreamToSpeaker) on the same IPv4 subnet. Choose the UPnP entry to stream system audio. Allow local connections on both computers. SSDP uses UDP 1900 and the receiver picks an available HTTP port. The port, delay, conversion profile and IPv4-only settings in SnowAir apply to AirPlay.
+On Windows, try [Stream To Speaker](https://github.com/Mihonarium/StreamToSpeaker) on the same IPv4 subnet. Choose the UPnP entry to stream system audio. Allow local connections on both computers. SSDP uses UDP 1900 and the receiver picks an available HTTP port. The port, delay and IPv4-only settings in SnowAir apply to AirPlay.
 
 ### DLNA audio
 
@@ -30,7 +30,11 @@ Enable **Запустить при старте системы** in the menu to 
 
 If TCP port 5000 is occupied, SnowAir tries ports 5001–5050 before advertising via Bonjour. Restart the receiver after renaming the computer.
 
-Open **Настройки…** under the broadcast icon. Choose a CoreAudio device, then try **Тест звука** to play a local tone. **Применить** saves the settings and restarts the receiver. Reconnect the sender. An empty name follows the system name. Manual ports use 1024–65535 without fallback. Volume attenuates the sender. Delay offsets AirPlay timing by up to 500 ms either way within buffer limits. Profiles request different conversion quality and target 150/350/550 ms buffers without changing pitch or tempo.
+Open **Настройки…** under the broadcast icon. Choose a CoreAudio device, then try **Тест звука** to play a local tone. **Применить** saves the settings and restarts the receiver. Reconnect the sender. An empty name follows the system name. Manual ports use 1024–65535 without fallback. Volume attenuates the sender. Delay offsets AirPlay timing by up to 500 ms either way within buffer limits. Profiles select AirPlay conversion quality and set a shared buffer target of 150, 350, 550 or 1500 ms. Adjust **Буфер** separately from 100 to 3000 ms in 50 ms steps.
+
+For intermittent audio, try **Режим звука → Стабильный** (1500 ms), apply and reconnect. DLNA prefills a bounded PCM queue before playback and after starvation. AirPlay keeps up to 550 ms in the output queue and adds the remainder to the RTP timeline. This adds 950 ms of latency in the stable profile and can affect video sync.
+
+Save ~/Library/Logs/SnowAir.log before restarting. AirPlay reports missing and late packets, resend requests and cumulative output underruns. DLNA reports queue underruns per stream. These counters help locate a stall but cannot identify its cause on their own.
 
 **!** indicates an unexpected exit. Save `~/Library/Logs/SnowAir.log` before restarting. The app has no Dock icon.
 
@@ -38,7 +42,7 @@ The legacy build is unsigned. Playback on Snow Leopard remains unverified. Use o
 
 ## Build
 
-On Linux with a C compiler and libcurl and Expat development headers, run `cd Source && bash codecs.sh linux && python3 test-renderer.py`. The test uses loopback sockets and a PCM test sink. It does not exercise Bonjour, multicast on a real LAN or CoreAudio.
+On Linux with a C compiler and libcurl and Expat development headers, run `cd Source && bash codecs.sh linux && python3 test-air-buffer.py && python3 test-renderer.py`. The test uses loopback sockets and a PCM test sink. It does not exercise Bonjour, multicast on a real LAN or CoreAudio.
 
 Run `bash ci.sh` from a clean checkout on x86_64 Ubuntu 22.04 with a C compiler, GNU Make, Python 3, pip, curl, Git, patch, tar, unzip and zip. The script downloads Zig, cctools, ld64, TAPI and a copy of the 10.6 SDK. Check the SDK licence before building. The SDK is not bundled. Each architecture is compiled separately and combined with lipo.
 
