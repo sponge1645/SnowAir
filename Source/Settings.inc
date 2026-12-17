@@ -126,7 +126,7 @@
    [prefs setObject:uid forKey:@"RendererUUID"];
  }
  [env setObject:uid forKey:@"SNOW_UPNP_UUID"];
- [env setObject:[name stringByAppendingString:@" · UPnP"] forKey:@"SNOW_UPNP_NAME"];
+ [env setObject:[name stringByAppendingString:@" · UPnP / DLNA"] forKey:@"SNOW_UPNP_NAME"];
  [env removeObjectForKey:@"SNOW_IPV4"];
  if([[d objectForKey:@"ipv4"] boolValue]) [env setObject:@"1" forKey:@"SNOW_IPV4"];
  [env removeObjectForKey:@"SNOW_MANUAL"];[env removeObjectForKey:@"SNOW_TEST"];

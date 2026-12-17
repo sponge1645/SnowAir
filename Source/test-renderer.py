@@ -2,6 +2,9 @@
 import http.client
 import http.server
 import os
+import queue
+import time
+from pathlib import Path
 import select
 import socket
 import struct
@@ -11,16 +14,45 @@ import threading
 import xml.etree.ElementTree as ET
 from xml.sax.saxutils import escape
 
-name = 'Музыка & Mac · UPnP'
+name = 'Музыка & Mac · UPnP / DLNA'
 samples = list(range(-2100, 2100))  # multiple output buffers and an uneven tail
 pcm = struct.pack('<4200h', *samples)
 wave = struct.pack('<4sI4s4sIHHIIHH4sI', b'RIFF', 0xffffffff, b'WAVE', b'fmt ', 16,
                    1, 2, 44100, 176400, 4, 16, b'data', 0xffffffff - 36)
 
+notifications = queue.Queue()
+ranged = threading.Event()
+
 class Stream(http.server.BaseHTTPRequestHandler):
+    def do_NOTIFY(self):
+        body = self.rfile.read(int(self.headers['Content-Length']))
+        notifications.put((self.headers, ET.fromstring(body)))
+        self.send_response(200)
+        self.end_headers()
+
     def do_GET(self):
         raw = self.path.startswith('/l16/')
         data = struct.pack('>4200h', *samples) if raw else wave + pcm
+        if self.path.startswith('/tone.') or self.path == '/long':
+            if self.path == '/long':
+                data = bytearray(wave + pcm * 105)
+                struct.pack_into('<I',data,4,len(data)-8)
+                struct.pack_into('<I',data,40,len(data)-44)
+            else:
+                data = Path('samples',self.path[1:]).read_bytes()
+            start = 0
+            if 'Range' in self.headers:
+                start = int(self.headers['Range'].split('=')[1].split('-')[0])
+                ranged.set()
+            self.send_response(206 if start else 200)
+            if start:
+                self.send_header('Content-Range',f'bytes {start}-{len(data)-1}/{len(data)}')
+            self.send_header('Accept-Ranges','bytes')
+            self.send_header('Content-Length',str(len(data)-start))
+            self.end_headers()
+            try: self.wfile.write(data[start:])
+            except (ConnectionResetError, BrokenPipeError): pass
+            return
         if self.path == '/live':
             self.send_response(200)
             self.end_headers()
@@ -52,7 +84,7 @@ def check(proc, source):
         xml=response.read()
         conn.close()
         assert response.status==expected,(response.status,xml)
-        return ET.fromstring(xml)
+        return ET.fromstring(xml) if xml else response.headers
     doc=http_request('GET','/device.xml')
     assert doc.findtext('.//{*}friendlyName')==name
     for path in doc.findall('.//{*}SCPDURL'):
@@ -63,6 +95,18 @@ def check(proc, source):
         return http_request('POST','/'+service,body.encode(),{'SOAPAction':f'"{urn}#{action}"'},status)
     assert 'audio/wav' in soap('GetProtocolInfo',service='ConnectionManager').findtext('.//Sink')
     soap('SetAVTransportURI','<CurrentURI>file:///bad</CurrentURI>',status=500)
+    for bad in ('http://203.0.113.11/media','http://127.0.0.1@invalid/','http://169.254.169.254/file','https://example.org/path'):
+        soap('SetAVTransportURI','<CurrentURI>'+bad+'</CurrentURI>',status=500)
+    event='/events/RenderingControl'
+    http_request('SUBSCRIBE',event,headers={'NT':'upnp:event','CALLBACK':'<http://127.0.0.2/>'},expected=412)
+    sid=http_request('SUBSCRIBE',event,headers={'NT':'upnp:event','CALLBACK':f'<http://127.0.0.1:{source.server_port}/notify>'})['SID']
+    def level_event(index, value):
+        h,xml=notifications.get(timeout=4)
+        assert h['SEQ']==str(index) and h['SID']==sid
+        item=ET.fromstring(xml.findtext('.//LastChange'))
+        assert item.find('.//{*}Volume').attrib['val']==str(value)
+    level_event(0,100)
+    http_request('SUBSCRIBE',event,headers={'SID':sid})
     for raw in [False,True]:
         url='http://127.0.0.1:%d/%sstream.raw?play=1&test=yes'%(source.server_port,'l16/' if raw else '')
         soap('SetAVTransportURI','<CurrentURI>'+escape(url)+'</CurrentURI><CurrentURIMetaData/>')
@@ -76,6 +120,47 @@ def check(proc, source):
             out+=more
         assert out==(struct.pack('<4200h',*[int(x/2) for x in samples]) if raw else pcm)
         soap('Stop')
+    level_event(1,50)
+    http_request('UNSUBSCRIBE',event,headers={'SID':sid})
+    with http.server.ThreadingHTTPServer(('127.0.0.2',0), Stream) as nas:
+        threading.Thread(target=nas.serve_forever,daemon=True).start()
+        base=f'http://127.0.0.2:{nas.server_port}/'
+        meta='<DIDL-Lite><item>Test &amp; Track</item></DIDL-Lite>'
+        def track(path):
+            soap('SetAVTransportURI','<CurrentURI>'+base+path+'</CurrentURI><CurrentURIMetaData>'+escape(meta)+'</CurrentURIMetaData>')
+            assert soap('GetMediaInfo').findtext('.//CurrentURIMetaData')==meta
+        def drain():
+            out=bytearray()
+            deadline=time.time()+6
+            while time.time()<deadline:
+                while select.select([proc.stdout],[],[],0.01)[0]:
+                    chunk=os.read(proc.stdout.fileno(),65536)
+                    assert chunk
+                    out.extend(chunk)
+                if soap('GetTransportInfo').findtext('.//CurrentTransportState')=='STOPPED':
+                    if not select.select([proc.stdout],[],[],0)[0]:return out
+            raise AssertionError('playback timeout')
+        for ext in ('mp3','flac','aac','m4a','wma','ogg'):
+            track('tone.'+ext)
+            soap('Play')
+            out=drain()
+            assert 28000<len(out)<70000 and any(out),(ext,len(out))
+            print(ext,len(out))
+        track('tone.flac')
+        soap('SetNextAVTransportURI','<NextURI>'+base+'tone.mp3</NextURI>')
+        soap('Play')
+        assert len(drain())>80000
+        track('long')
+        soap('Play')
+        assert select.select([proc.stdout],[],[],3)[0]
+        soap('Pause')
+        assert soap('GetTransportInfo').findtext('.//CurrentTransportState')=='PAUSED_PLAYBACK'
+        soap('Seek','<Unit>REL_TIME</Unit><Target>00:00:03</Target>')
+        assert soap('GetPositionInfo').findtext('.//RelTime')=='00:00:03'
+        soap('Play')
+        out=drain()
+        assert ranged.is_set() and 340000<len(out)<500000,len(out)
+        print('Events, NAS, metadata, next track, pause, seek, Range and resume OK')
     soap('SetMute','<DesiredMute>1</DesiredMute>','RenderingControl')
     assert soap('GetMute',service='RenderingControl').findtext('.//CurrentMute')=='1'
     soap('SetMute','<DesiredMute>0</DesiredMute>','RenderingControl')
@@ -93,7 +178,9 @@ def check(proc, source):
 with tempfile.TemporaryDirectory() as tmp, http.server.ThreadingHTTPServer(('127.0.0.1',0), Stream) as source:
     threading.Thread(target=source.serve_forever,daemon=True).start()
     main=b'#include "Renderer.c"\nint main(void){snow_upnp();while(getchar()!=EOF)snow_air(1);return 0;}'
-    subprocess.run(['cc','-Wno-deprecated-declarations','-x','c','-','-o',tmp+'/test','-lcurl','-lexpat','-pthread'],input=main,check=True)
+    subprocess.run(['cc','-Wno-deprecated-declarations','-Icodecs-linux','-Iffmpeg-8.1.4','-x','c','-','-x','none','-o',tmp+'/test',
+        *['codecs-linux/lib'+x+'/lib'+x+'.a' for x in ('avformat','avcodec','swresample','avutil')],
+        '-lcurl','-lexpat','-pthread','-lm'],input=main,check=True)
     proc=subprocess.Popen([tmp+'/test'],stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0,
         env=dict(os.environ,SNOW_UPNP_UUID='01234567-0123-4123-bcde-123456789abc',SNOW_UPNP_NAME=name))
     try: check(proc,source)

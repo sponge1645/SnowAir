@@ -5,6 +5,7 @@
 #include <errno.h>
 #include <expat.h>
 #include <ifaddrs.h>
+#include <limits.h>
 #include <net/if.h>
 #include <netinet/in.h>
 #include <pthread.h>
@@ -23,13 +24,18 @@
 #endif
 
 #define GROUP "239.255.255.250"
-#define SERVER "MacOS/10.6 UPnP/1.0 SnowAir/0.3"
+#define SERVER "MacOS/10.6 UPnP/1.0 SnowAir/0.4"
 #define SERVICE "urn:schemas-upnp-org:service:"
 #define DEVICE "urn:schemas-upnp-org:device:MediaRenderer:1"
 #define SINK                                                                   \
   "http-get:*:audio/vnd.wave:*,http-get:*:audio/wav:*,http-get:*:audio/"       \
   "x-wav:*,http-get:*:audio/wave:*,http-get:*:audio/"                          \
-  "L16;rate=44100;channels=2:*"
+  "L16;rate=44100;channels=2:*,http-get:*:audio/L16;rate=48000;channels=2:*,"  \
+  "http-get:*:audio/mpeg:DLNA.ORG_PN=MP3,http-get:*:audio/mpeg:*,"             \
+  "http-get:*:audio/mp4:DLNA.ORG_PN=AAC_ISO,http-get:*:audio/mp4:*,"           \
+  "http-get:*:audio/aac:*,http-get:*:audio/x-m4a:*,http-get:*:audio/x-aac:*,"  \
+  "http-get:*:audio/flac:*,http-get:*:audio/x-flac:*,http-get:*:audio/ogg:*,"  \
+  "http-get:*:audio/x-ms-wma:*"
 #define COUNT(x) (sizeof(x) / sizeof(*x))
 static const char *services[] = {"AVTransport", "RenderingControl",
                                  "ConnectionManager"};
@@ -47,11 +53,53 @@ static int playing, airplay, level = 100, mute;
 static unsigned generation;
 static char uri[2048];
 static uint64_t frames;
-static int sample_rate;
+static int sample_rate, paused, duration, seekable, position, failed;
+static const char *media_type = "audio/wav";
+static char metadata[8192], next_uri[2048], next_meta[8192];
+static unsigned revisions[3];
+static const char *state(void) {
+  return paused    ? "PAUSED_PLAYBACK"
+         : playing ? "PLAYING"
+         : *uri    ? "STOPPED"
+                   : "NO_MEDIA_PRESENT";
+}
+static const char *actions(void) {
+  if (!*uri || airplay)
+    return "";
+  if (paused)
+    return seekable ? "Play,Stop,Seek" : "Play,Stop";
+  if (playing)
+    return seekable ? "Pause,Stop,Seek" : "Pause,Stop";
+  return seekable ? "Play,Seek" : "Play";
+}
+static void start_playback(void) {
+  paused = failed = 0;
+  playing = 1;
+  generation++;
+  frames = 0;
+  pthread_cond_broadcast(&command);
+  fprintf(stderr, "SnowAir: UPnP connecting\n");
+}
+static void set_track(const char *name, const char *meta) {
+  media_type = "audio/wav";
+  strcpy(uri, name);
+  strcpy(metadata, meta);
+  next_uri[0] = next_meta[0] = 0;
+  duration = seekable = position = failed = sample_rate = 0;
+  frames = 0;
+}
+static int seconds(void) {
+  return position + (sample_rate ? (int)(frames / sample_rate) : 0);
+}
+static void clock_text(char *out, int t) {
+  snprintf(out, 24, "%02d:%02d:%02d", t / 3600, t / 60 % 60, t % 60);
+}
 static void halt(void) {
   if (playing)
     fprintf(stderr, "SnowAir: UPnP stopped\n");
-  playing = 0;
+  playing = paused = position = 0;
+  frames = 0;
+  revisions[0]++;
   generation++;
   pthread_cond_signal(&command);
 }
@@ -64,6 +112,7 @@ void snow_air(int active) {
     if (active)
       halt();
     airplay = active;
+    revisions[0]++;
     fprintf(stderr, "SnowAir: AirPlay %s\n", active ? "playing" : "stopped");
   }
   pthread_mutex_unlock(&lock);
@@ -176,6 +225,12 @@ static void close_output(Stream *s) {}
 static int submit(Stream *s) {
   if (cancelled(s))
     return 0;
+  pthread_mutex_lock(&lock);
+  while (s->ticket == generation && paused)
+    pthread_cond_wait(&command, &lock);
+  pthread_mutex_unlock(&lock);
+  if (cancelled(s))
+    return 0;
   int n = (int)s->used & ~3;
   if (!n)
     return 1;
@@ -195,7 +250,7 @@ static int submit(Stream *s) {
     return 0;
   pthread_mutex_lock(&lock);
   if (generation == s->ticket) {
-    if (!frames)
+    if (!frames && !paused)
       fprintf(stderr, "SnowAir: UPnP playing PCM %d Hz\n", s->rate);
     sample_rate = s->rate;
     frames += n / 4;
@@ -235,66 +290,7 @@ static int wav(Stream *s) {
   }
   return 0;
 }
-static size_t headers(char *data, size_t unit, size_t count, void *ctx) {
-  Stream *s = ctx;
-  size_t len = unit * count;
-  if (len > 13 && !strncasecmp(data, "Content-Type:", 13)) {
-    char type[256];
-    size_t used = 0;
-    for (size_t i = 13; i < len && used < sizeof(type) - 1; i++)
-      if (data[i] > ' ')
-        type[used++] = data[i];
-    type[used] = 0;
-    if (!strcasecmp(type, "audio/L16;rate=44100;channels=2") ||
-        !strcasecmp(type, "audio/L16;channels=2;rate=44100")) {
-      s->raw = 1;
-      s->rate = 44100;
-    }
-  }
-  if (len >= 12 && !strncasecmp(data, "HTTP/", 5) && data[9] != '2' &&
-      data[9] != '1')
-    return 0;
-  return len;
-}
-static size_t receive_pcm(char *data, size_t unit, size_t count, void *ctx) {
-  Stream *s = ctx;
-  size_t len = unit * count, left = len;
-  if (cancelled(s))
-    return 0;
-  while (left && !s->ready) {
-    if (!s->raw) {
-      if (s->have == sizeof(s->header))
-        return 0;
-      s->header[s->have++] = *data++;
-      left--;
-      int result = wav(s);
-      if (result < 0)
-        return 0;
-      if (!result)
-        continue;
-    }
-    if (!open_output(s)) {
-      fprintf(stderr, "SnowAir: UPnP output unavailable\n");
-      return 0;
-    }
-    s->ready = 1;
-  }
-  while (left) {
-    size_t n = sizeof(s->pcm) - s->used;
-    if (n > left)
-      n = left;
-    memcpy(s->pcm + s->used, data, n);
-    s->used += n;
-    data += n;
-    left -= n;
-    if (s->used == sizeof(s->pcm) && !submit(s))
-      return 0;
-  }
-  return len;
-}
-static int progress(void *ctx, double a, double b, double c, double d) {
-  return cancelled(ctx);
-}
+#include "Media.inc"
 static void *player(void *unused) {
   for (;;) {
     char url[sizeof(uri)];
@@ -303,41 +299,26 @@ static void *player(void *unused) {
     while (!playing)
       pthread_cond_wait(&command, &lock);
     s.ticket = generation;
+    int offset = position;
     strcpy(url, uri);
     pthread_mutex_unlock(&lock);
 #ifdef __APPLE__
     pthread_mutex_init(&s.qlock, NULL);
 #endif
-    CURL *c = curl_easy_init();
-    CURLcode err = CURLE_FAILED_INIT;
-    if (c) {
-      curl_easy_setopt(c, CURLOPT_URL, url);
-      curl_easy_setopt(c, CURLOPT_PROXY, "");
-      curl_easy_setopt(c, CURLOPT_FOLLOWLOCATION, 0L);
-      curl_easy_setopt(c, CURLOPT_NOSIGNAL, 1L);
-      curl_easy_setopt(c, CURLOPT_CONNECTTIMEOUT, 5L);
-      curl_easy_setopt(c, CURLOPT_LOW_SPEED_LIMIT, 1L);
-      curl_easy_setopt(c, CURLOPT_LOW_SPEED_TIME, 15L);
-      curl_easy_setopt(c, CURLOPT_NOPROGRESS, 0L);
-      curl_easy_setopt(c, CURLOPT_PROGRESSFUNCTION, progress);
-      curl_easy_setopt(c, CURLOPT_PROGRESSDATA, &s);
-      curl_easy_setopt(c, CURLOPT_HEADERFUNCTION, headers);
-      curl_easy_setopt(c, CURLOPT_HEADERDATA, &s);
-      curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, receive_pcm);
-      curl_easy_setopt(c, CURLOPT_WRITEDATA, &s);
-      err = curl_easy_perform(c);
-      curl_easy_cleanup(c);
-    }
-    if (!err && s.ready)
-      submit(&s);
+    int ok = play_media(&s, url, offset);
     close_output(&s);
     pthread_mutex_lock(&lock);
     if (generation == s.ticket) {
+      int bad = !ok || !frames;
       halt();
-      if (err || !frames)
+      if (bad) {
+        failed = 1;
         fprintf(stderr,
-                "SnowAir: UPnP stream failed (%d); expected WAV/L16 stereo\n",
-                (int)err);
+                "SnowAir: UPnP stream failed (HTTP, codec or audio output)\n");
+      } else if (*next_uri && !airplay) {
+        set_track(next_uri, next_meta);
+        start_playback();
+      }
     }
     pthread_mutex_unlock(&lock);
   }
@@ -385,14 +366,17 @@ static void reply(int fd, int status, const char *body) {
 }
 static void description(int fd) {
   char body[4096];
-  snprintf(body, sizeof(body),
-           "<?xml version=\"1.0\" encoding=\"UTF-8\"?><root "
-           "xmlns=\"urn:schemas-upnp-org:device-1-0\">" SPEC
-           "<device><deviceType>" DEVICE
-           "</deviceType><friendlyName>%s</friendlyName><manufacturer>SnowAir</"
-           "manufacturer><modelName>SnowAir "
-           "PCM</modelName><UDN>%s</UDN><serviceList>",
-           friendly, udn);
+  snprintf(
+      body, sizeof(body),
+      "<?xml version=\"1.0\" encoding=\"UTF-8\"?><root "
+      "xmlns=\"urn:schemas-upnp-org:device-1-0\">" SPEC
+      "<device><deviceType>" DEVICE
+      "</deviceType><dlna:X_DLNADOC "
+      "xmlns:dlna=\"urn:schemas-dlna-org:device-1-0\">DMR-1.50</"
+      "dlna:X_DLNADOC><friendlyName>%s</friendlyName><manufacturer>SnowAir</"
+      "manufacturer><modelName>SnowAir "
+      "PCM</modelName><UDN>%s</UDN><serviceList>",
+      friendly, udn);
   for (int j = 0; j < 3; j++) {
     const char *s = services[j];
     size_t n = strlen(body);
@@ -400,8 +384,8 @@ static void description(int fd) {
              "<service><serviceType>" SERVICE
              "%s:1</serviceType><serviceId>urn:upnp-org:serviceId:%s</"
              "serviceId><SCPDURL>/%s.xml</SCPDURL><controlURL>/%s</"
-             "controlURL><eventSubURL/></service>",
-             s, s, s, s);
+             "controlURL><eventSubURL>/events/%s</eventSubURL></service>",
+             s, s, s, s, s);
   }
   strcat(body, "</serviceList></device></root>");
   reply(fd, 200, body);
@@ -411,7 +395,8 @@ static void description(int fd) {
 typedef struct {
   XML_Parser parser;
   int depth, invalid;
-  char action[64], value[2048], *field;
+  char action[64], value[2048], meta[8192], unit[32], *field;
+  size_t capacity;
 } Request;
 static void begin(void *ctx, const char *tag, const char **atts) {
   Request *r = ctx;
@@ -427,22 +412,34 @@ static void begin(void *ctx, const char *tag, const char **atts) {
     else
       strcpy(r->action, name);
   }
-  if (r->depth == 4 &&
-      (!strcmp(name, "CurrentURI") || !strcmp(name, "DesiredVolume") ||
-       !strcmp(name, "DesiredMute")))
-    r->field = r->value;
+  if (r->depth == 4) {
+    if (!strcmp(name, "CurrentURIMetaData") ||
+        !strcmp(name, "NextURIMetaData")) {
+      r->field = r->meta;
+      r->capacity = sizeof(r->meta);
+    } else if (!strcmp(name, "Unit")) {
+      r->field = r->unit;
+      r->capacity = sizeof(r->unit);
+    } else if (!strcmp(name, "CurrentURI") || !strcmp(name, "NextURI") ||
+               !strcmp(name, "DesiredVolume") || !strcmp(name, "DesiredMute") ||
+               !strcmp(name, "Target") || !strcmp(name, "Speed") ||
+               !strcmp(name, "NewPlayMode")) {
+      r->field = r->value;
+      r->capacity = sizeof(r->value);
+    }
+  }
 }
 static void chars(void *ctx, const char *data, int count) {
   Request *r = ctx;
   if (!r->field || r->invalid)
     return;
-  size_t len = strlen(r->value);
-  if (len + count >= sizeof(r->value)) {
+  size_t len = strlen(r->field);
+  if (len + count >= r->capacity) {
     r->invalid = 1;
     return;
   }
-  memcpy(r->value + len, data, count);
-  r->value[len + count] = 0;
+  memcpy(r->field + len, data, count);
+  r->field[len + count] = 0;
 }
 static void end(void *ctx, const char *tag) {
   Request *r = ctx;
@@ -456,15 +453,28 @@ static void dtd(void *ctx, const char *name, const char *sys, const char *pub,
   r->invalid = 1;
   XML_StopParser(r->parser, XML_FALSE);
 }
-// Restrict HTTP pulls to the IPv4 controller that sent the URI. No proxies,
-// redirects, third-party hosts, DNS, credentials or file URLs.
-static int sender_url(const char *url, const char *ip) {
-  if (strncmp(url, "http://", 7) || strpbrk(url, "\r\n\t \\"))
+// Only canonical IPv4 literals. Keep event callbacks on the subscriber's
+// address. Media may be on a different unicast host on the same LAN.
+static int local_url(const char *url, const char *ip, int callback) {
+  if (strncmp(url, "http://", 7))
     return 0;
+  for (const unsigned char *c = (const unsigned char *)url; *c; c++)
+    if (*c <= 32 || *c == 127 || *c == '\\' || *c == '#' || *c == '"')
+      return 0;
   const char *p = url + 7;
-  if (strncmp(p, ip, strlen(ip)))
+  size_t n = strcspn(p, ":/");
+  char host[INET_ADDRSTRLEN], canonical[INET_ADDRSTRLEN];
+  if (!n || n >= sizeof(host))
     return 0;
-  p += strlen(ip);
+  memcpy(host, p, n);
+  host[n] = 0;
+  p += n;
+  struct in_addr addr, peer;
+  if (inet_pton(AF_INET, host, &addr) != 1 ||
+      inet_pton(AF_INET, ip, &peer) != 1 ||
+      !inet_ntop(AF_INET, &addr, canonical, sizeof(canonical)) ||
+      strcmp(host, canonical))
+    return 0;
   if (*p == ':') {
     const char *start = ++p;
     while (*p >= '0' && *p <= '9')
@@ -472,7 +482,51 @@ static int sender_url(const char *url, const char *ip) {
     if (p == start || p - start > 5 || atoi(start) < 1 || atoi(start) > 65535)
       return 0;
   }
-  return *p == '/';
+  if (*p != '/')
+    return 0;
+  if (callback)
+    return !strcmp(host, ip);
+  uint32_t h = ntohl(addr.s_addr);
+  if (!(h >> 24) || (h >> 24) >= 224 || (h >> 16) == 0xa9fe)
+    return 0;
+  if (!strcmp(host, ip))
+    return 1;
+  if ((h >> 24) == 127 && (ntohl(peer.s_addr) >> 24) != 127)
+    return 0;
+  struct ifaddrs *list;
+  if (getifaddrs(&list))
+    return 0;
+  int ok = 0;
+  for (struct ifaddrs *i = list; i; i = i->ifa_next) {
+    if (!i->ifa_addr || i->ifa_addr->sa_family != AF_INET)
+      continue;
+    uint32_t local = ((struct sockaddr_in *)i->ifa_addr)->sin_addr.s_addr;
+    if (addr.s_addr == local) {
+      ok = 0;
+      break;
+    }
+    if (!i->ifa_netmask || !(i->ifa_flags & IFF_UP) ||
+        (i->ifa_flags & IFF_POINTOPOINT))
+      continue;
+    uint32_t mask = ((struct sockaddr_in *)i->ifa_netmask)->sin_addr.s_addr;
+    if (mask && !((addr.s_addr ^ local) & mask) &&
+        !((peer.s_addr ^ local) & mask) && (addr.s_addr & ~mask) &&
+        ((addr.s_addr | mask) != UINT32_MAX))
+      ok = 1;
+  }
+  freeifaddrs(list);
+  return ok;
+}
+static int parse_time(const char *v) {
+  int h, m, s, n = 0;
+  if (sscanf(v, "%5d:%2d:%2d%n", &h, &m, &s, &n) != 3 || h < 0 || m < 0 ||
+      m > 59 || s < 0 || s > 59)
+    return -1;
+  if (v[n] == '.') {
+    n++;
+    n += strspn(v + n, "0123456789");
+  }
+  return v[n] ? -1 : h * 3600 + m * 60 + s;
 }
 static void control(int fd, int service, const char *body, int size,
                     const char *ip) {
@@ -492,59 +546,114 @@ static void control(int fd, int service, const char *body, int size,
     reply(fd, 400, "");
     return;
   }
-  char fields[16384] = "", response[18000], url[11000];
+  char fields[108000] = "", response[109000], url[11000], meta[41000],
+       next[11000], nextmeta[41000];
+  char total[24], elapsed[24];
   int error = 0;
   pthread_mutex_lock(&lock);
   escape(url, sizeof(url), uri);
+  escape(meta, sizeof(meta), metadata);
+  escape(next, sizeof(next), next_uri);
+  escape(nextmeta, sizeof(nextmeta), next_meta);
+  clock_text(total, duration);
+  clock_text(elapsed, seconds());
 #define ACTION(a) (!strcmp(r.action, a))
   if (service == 0) {
-    if (ACTION("SetAVTransportURI")) {
-      if (*r.value && !sender_url(r.value, ip))
+    if (ACTION("SetAVTransportURI") || ACTION("SetNextAVTransportURI")) {
+      if (*r.value && !local_url(r.value, ip, 0))
         error = 714;
+      else if (ACTION("SetNextAVTransportURI")) {
+        strcpy(next_uri, r.value);
+        strcpy(next_meta, r.meta);
+      } else {
+        halt();
+        set_track(r.value, r.meta);
+      }
+    } else if (ACTION("Next") || ACTION("Previous")) {
+      if (!*uri || airplay || (ACTION("Next") && !*next_uri))
+        error = 701;
       else {
         halt();
-        strcpy(uri, r.value);
-        frames = 0;
+        if (ACTION("Next"))
+          set_track(next_uri, next_meta);
+        start_playback();
       }
     } else if (ACTION("Play")) {
-      if (!*uri || airplay)
+      if (*r.value && strcmp(r.value, "1"))
+        error = 717;
+      else if (!*uri || airplay)
         error = 701;
-      else if (!playing) {
-        frames = 0;
-        playing = 1;
-        generation++;
-        pthread_cond_signal(&command);
-        fprintf(stderr, "SnowAir: UPnP connecting\n");
+      else if (paused) {
+        paused = 0;
+        fprintf(stderr, "SnowAir: UPnP playing PCM (resumed)\n");
+        pthread_cond_broadcast(&command);
+      } else if (!playing)
+        start_playback();
+    } else if (ACTION("Pause")) {
+      if (!playing)
+        error = 701;
+      else {
+        paused = 1;
+        fprintf(stderr, "SnowAir: UPnP paused\n");
       }
-    } else if (ACTION("Stop"))
+    } else if (ACTION("Seek")) {
+      int t = parse_time(r.value);
+      if (strcmp(r.unit, "REL_TIME") && strcmp(r.unit, "ABS_TIME"))
+        error = 710;
+      else if (!*uri || airplay || (playing && !seekable))
+        error = 701;
+      else if (t < 0 || (duration && t >= duration))
+        error = 711;
+      else {
+        int wasPlaying = playing, wasPaused = paused;
+        halt();
+        position = t;
+        if (wasPlaying) {
+          start_playback();
+          paused = wasPaused;
+        }
+      }
+    } else if (ACTION("Stop")) {
       halt();
-    else if (ACTION("GetTransportInfo")) {
+      failed = 0;
+    } else if (ACTION("GetTransportInfo"))
       snprintf(fields, sizeof(fields),
                "<CurrentTransportState>%s</"
-               "CurrentTransportState><CurrentTransportStatus>OK</"
+               "CurrentTransportState><CurrentTransportStatus>%s</"
                "CurrentTransportStatus><CurrentSpeed>1</CurrentSpeed>",
-               playing ? "PLAYING" : "STOPPED");
-    } else if (ACTION("GetMediaInfo")) {
-      snprintf(fields, sizeof(fields),
-               "<NrTracks>%d</NrTracks><MediaDuration>0:00:00</"
-               "MediaDuration><CurrentURI>%s</CurrentURI><CurrentURIMetaData/"
-               "><NextURI/><NextURIMetaData/><PlayMedium>NETWORK</"
-               "PlayMedium><RecordMedium>NOT_IMPLEMENTED</"
-               "RecordMedium><WriteStatus>NOT_IMPLEMENTED</WriteStatus>",
-               !!*uri, url);
-    } else if (ACTION("GetPositionInfo")) {
-      unsigned t = sample_rate ? frames / sample_rate : 0;
+               state(), failed ? "ERROR_OCCURRED" : "OK");
+    else if (ACTION("GetMediaInfo"))
       snprintf(
           fields, sizeof(fields),
-          "<Track>1</Track><TrackDuration>0:00:00</"
-          "TrackDuration><TrackMetaData/><TrackURI>%s</"
-          "TrackURI><RelTime>%u:%02u:%02u</RelTime><AbsTime>NOT_IMPLEMENTED</"
-          "AbsTime><RelCount>2147483647</RelCount><AbsCount>2147483647</"
-          "AbsCount>",
-          url, t / 3600, t / 60 % 60, t % 60);
+          "<NrTracks>%d</NrTracks><MediaDuration>%s</"
+          "MediaDuration><CurrentURI>%s</CurrentURI><CurrentURIMetaData>%s</"
+          "CurrentURIMetaData><NextURI>%s</NextURI><NextURIMetaData>%s</"
+          "NextURIMetaData><PlayMedium>NETWORK</"
+          "PlayMedium><RecordMedium>NOT_IMPLEMENTED</"
+          "RecordMedium><WriteStatus>NOT_IMPLEMENTED</WriteStatus>",
+          !!*uri, total, url, meta, next, nextmeta);
+    else if (ACTION("GetPositionInfo"))
+      snprintf(fields, sizeof(fields),
+               "<Track>%d</Track><TrackDuration>%s</"
+               "TrackDuration><TrackMetaData>%s</TrackMetaData><TrackURI>%s</"
+               "TrackURI><RelTime>%s</RelTime><AbsTime>%s</"
+               "AbsTime><RelCount>2147483647</RelCount><AbsCount>2147483647</"
+               "AbsCount>",
+               !!*uri, total, meta, url, elapsed, elapsed);
+    else if (ACTION("GetDeviceCapabilities"))
+      strcpy(fields,
+             "<PlayMedia>NETWORK</PlayMedia><RecMedia>NOT_IMPLEMENTED</"
+             "RecMedia><RecQualityModes>NOT_IMPLEMENTED</RecQualityModes>");
+    else if (ACTION("GetTransportSettings"))
+      strcpy(fields,
+             "<PlayMode>NORMAL</PlayMode><RecQualityMode>NOT_IMPLEMENTED</"
+             "RecQualityMode>");
+    else if (ACTION("SetPlayMode")) {
+      if (strcmp(r.value, "NORMAL"))
+        error = 712;
     } else if (ACTION("GetCurrentTransportActions"))
-      snprintf(fields, sizeof(fields), "<Actions>%s</Actions>",
-               playing ? "Stop" : "Play");
+      snprintf(fields, sizeof(fields), "<Actions>%s%s</Actions>", actions(),
+               *next_uri ? ",Next" : "");
     else
       error = 401;
   } else if (service == 1) {
@@ -574,13 +683,16 @@ static void control(int fd, int service, const char *body, int size,
   else if (ACTION("GetCurrentConnectionIDs"))
     strcpy(fields, "<ConnectionIDs>0</ConnectionIDs>");
   else if (ACTION("GetCurrentConnectionInfo"))
-    strcpy(fields,
-           "<RcsID>0</RcsID><AVTransportID>0</"
-           "AVTransportID><ProtocolInfo>http-get:*:audio/wav:*</"
-           "ProtocolInfo><PeerConnectionManager/><PeerConnectionID>-1</"
-           "PeerConnectionID><Direction>Input</Direction><Status>OK</Status>");
+    snprintf(fields, sizeof(fields),
+             "<RcsID>0</RcsID><AVTransportID>0</"
+             "AVTransportID><ProtocolInfo>http-get:*:%s:*</"
+             "ProtocolInfo><PeerConnectionManager/><PeerConnectionID>-1</"
+             "PeerConnectionID><Direction>Input</Direction><Status>OK</Status>",
+             media_type);
   else
     error = 401;
+  if (!error && strncmp(r.action, "Get", 3))
+    revisions[service]++;
   pthread_mutex_unlock(&lock);
   if (error)
     snprintf(response, sizeof(response),
@@ -592,6 +704,10 @@ static void control(int fd, int service, const char *body, int size,
              "detail></s:Fault></s:Body></s:Envelope>",
              error,
              error == 701   ? "Transition not available"
+             : error == 710 ? "Seek mode not supported"
+             : error == 711 ? "Illegal seek target"
+             : error == 712 ? "Play mode not supported"
+             : error == 717 ? "Play speed not supported"
              : error == 714 ? "Unsupported resource"
              : error == 402 ? "Invalid Args"
                             : "Invalid Action");
@@ -624,6 +740,7 @@ static int header(const char *data, const char *key, char *value, size_t cap) {
   }
   return 0;
 }
+#include "Events.inc"
 static void request(int fd, const char *peer) {
   char data[65537], method[16], path[128], length[16], expect[64], action[256];
   size_t used = 0;
@@ -641,6 +758,15 @@ static void request(int fd, const char *peer) {
     return;
   if (!strcmp(method, "GET") && !strcmp(path, "device.xml")) {
     description(fd);
+    return;
+  }
+  if (!strcmp(method, "SUBSCRIBE") || !strcmp(method, "UNSUBSCRIBE")) {
+    for (int i = 0; i < 3; i++)
+      if (!strncmp(path, "events/", 7) && !strcmp(path + 7, services[i])) {
+        subscribe(fd, data, peer, i, method[0] == 'U');
+        return;
+      }
+    reply(fd, 404, "");
     return;
   }
   int j;
@@ -836,7 +962,12 @@ static int endpoint(int kind, int port) {
 }
 static int launch(void *(*fun)(void *)) {
   pthread_t id;
-  if (pthread_create(&id, NULL, fun, NULL))
+  pthread_attr_t attr;
+  pthread_attr_init(&attr);
+  pthread_attr_setstacksize(&attr, 2 * 1024 * 1024);
+  int rc = pthread_create(&id, &attr, fun, NULL);
+  pthread_attr_destroy(&attr);
+  if (rc)
     return 0;
   pthread_detach(id);
   return 1;
@@ -867,7 +998,8 @@ void snow_upnp(void) {
     return;
   }
   http_port = ntohs(addr.sin_port);
-  if (!launch(player) || !launch(http) || !launch(discover)) {
+  if (!launch(player) || !launch(http) || !launch(discover) ||
+      !launch(events)) {
     fprintf(stderr, "SnowAir: UPnP unavailable (threads)\n");
     return;
   }

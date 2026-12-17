@@ -11,5 +11,5 @@ cc -I$S -I$P -I$L -I$M/include -include $S/config.h -include $S/utilities/debug.
 cc -I$P -DPOPT_SYSCONFDIR='"/etc"' -DHAVE_STPCPY -DHAVE_STRERROR -DHAVE_VASPRINTF -DHAVE_GLOB_H -DHAVE_FNMATCH_H -DPACKAGE='"popt"' $P/popt*.c
 cc -I$L $L/*.c
 mv debug.o receiver_debug.o
-cc -Wno-deprecated-declarations Renderer.c
+cc -Icodecs-$ARCH -Iffmpeg-8.1.4 -Wno-deprecated-declarations Renderer.c
 cc -I$M/include $M/library/*.c

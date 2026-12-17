@@ -9,12 +9,14 @@ patch shairport-sync-5.8.2/rtp.c < network.patch
 patch shairport-sync-5.8.2/audio_coreaudio.c < audio.patch
 patch shairport-sync-5.8.2/audio_coreaudio.c < dual.patch
 export ARCH=x86_64
+bash codecs.sh "$ARCH" "$PWD/MacOSX10.6.sdk"
 bash compile
 bash link
 bash integrated
 mkdir obj64
 mv *.o obj64/
 export ARCH=i386
+bash codecs.sh "$ARCH" "$PWD/MacOSX10.6.sdk"
 bash compile
 bash link
 bash integrated

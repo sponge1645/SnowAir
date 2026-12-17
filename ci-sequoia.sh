@@ -17,8 +17,9 @@ cc(){
   zig/ziglang/zig clang -target "$arch-apple-macos15.0" -isysroot "$sdk" -isystem "$PWD/zig/ziglang/lib/include" -std=gnu99 -Wno-deprecated-declarations -c -O1 "$@"
 }
 for arch in arm64 x86_64; do
+  bash codecs.sh "$arch" "$sdk"
   compile_objects
-  ld64.lld-19 -arch "$arch" -platform_version macos 15.0 15.2 -syslibroot "$sdk" -dead_strip *.o -lSystem -lobjc -framework Foundation -framework AppKit -framework Cocoa -framework SystemConfiguration -framework Network -lcurl -lexpat -framework AudioToolbox -framework AudioUnit -framework CoreAudio -framework CoreFoundation -o "app-$arch"
+  ld64.lld-19 -arch "$arch" -platform_version macos 15.0 15.2 -syslibroot "$sdk" -dead_strip *.o codecs-$arch/{libavformat/libavformat,libavcodec/libavcodec,libswresample/libswresample,libavutil/libavutil}.a -lSystem -lobjc -framework Foundation -framework AppKit -framework Cocoa -framework SystemConfiguration -framework Network -lcurl -lexpat -framework AudioToolbox -framework AudioUnit -framework CoreAudio -framework CoreFoundation -o "app-$arch"
   mkdir "obj-$arch"
   mv *.o "obj-$arch/"
 done

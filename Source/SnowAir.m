@@ -74,7 +74,7 @@ static NSString *ComputerName(void) {
  [log closeFile];
 }
 - (void)menuNeedsUpdate:(NSMenu *)menu {
- if(![task isRunning]) { [channel setTitle:@"AirPlay · остановлен"]; [renderer setTitle:@"UPnP · остановлен"]; return; }
+ if(![task isRunning]) { [channel setTitle:@"AirPlay · остановлен"]; [renderer setTitle:@"UPnP / DLNA · остановлен"]; return; }
  NSFileHandle *file=[NSFileHandle fileHandleForReadingAtPath:logPath];
  unsigned long long size=[file seekToEndOfFile];
  [file seekToFileOffset:size>32768 ? size-32768 : 0];
@@ -88,6 +88,7 @@ static NSString *ComputerName(void) {
      if([line rangeOfString:@"unavailable"].location!=NSNotFound) upnp=@"Недоступен";
      if([line rangeOfString:@"connecting"].location!=NSNotFound) upnp=@"Подключение…";
      if([line rangeOfString:@"playing PCM"].location!=NSNotFound) upnp=@"Воспроизведение";
+     if([line rangeOfString:@"paused"].location!=NSNotFound) upnp=@"Пауза";
      if([line rangeOfString:@"stopped"].location!=NSNotFound) upnp=@"Ожидание";
      if([line rangeOfString:@"failed"].location!=NSNotFound) upnp=@"Ошибка потока";
    }
@@ -103,7 +104,7 @@ static NSString *ComputerName(void) {
  int activePort=marker.location==NSNotFound ? 0 : [[log substringFromIndex:NSMaxRange(marker)] intValue];
  NSString *activeMode=activePort ? [NSString stringWithFormat:@"%@ · %d",[[networkMode componentsSeparatedByString:@" · "] objectAtIndex:0],activePort] : networkMode;
  [channel setTitle:[NSString stringWithFormat:@"AirPlay · %@ · %@",activeMode,state]];
- [renderer setTitle:[@"UPnP · " stringByAppendingString:upnp]];
+ [renderer setTitle:[@"UPnP / DLNA · " stringByAppendingString:upnp]];
 }
 - (void)showLog:(id)sender {[[NSWorkspace sharedWorkspace] openFile:logPath];}
 - (void)applicationDidFinishLaunching:(NSNotification *)note {
@@ -116,7 +117,7 @@ static NSString *ComputerName(void) {
  [heading setEnabled:NO];
  channel=[menu addItemWithTitle:@"Запуск…" action:NULL keyEquivalent:@""];
  [channel setEnabled:NO];
- renderer=[menu addItemWithTitle:@"UPnP · Запуск…" action:NULL keyEquivalent:@""];
+ renderer=[menu addItemWithTitle:@"UPnP / DLNA · Запуск…" action:NULL keyEquivalent:@""];
  [renderer setEnabled:NO];
  [menu addItem:[NSMenuItem separatorItem]];
  [[menu addItemWithTitle:@"Настройки…" action:@selector(settings:) keyEquivalent:@","] setTarget:self];
@@ -143,7 +144,7 @@ int main(int argc,char **argv){
  // handlers, exit hooks and audio threads isolated from the Cocoa event loop.
  if(argc>1 && strcmp(argv[1],"--snow-receiver")==0){
    argv[1]=argv[0];
-   fprintf(stderr,"SnowAir 0.3.0: integrated receiver, pid %d, IPv4 only %s, manual port %s\n",
+   fprintf(stderr,"SnowAir 0.4.0: integrated receiver, pid %d, IPv4 only %s, manual port %s\n",
      (int)getpid(),getenv("SNOW_IPV4")?"yes":"no",getenv("SNOW_MANUAL")?"yes":"no");
    extern void snow_upnp(void);
    if(!getenv("SNOW_TEST")) snow_upnp();

@@ -1,4 +1,4 @@
-Unofficial SnowAir 0.3.0. Original launcher, UPnP renderer and build scripts may be
+Unofficial SnowAir 0.4.0. Original launcher, UPnP renderer and build scripts may be
 used, modified and redistributed under the MIT license (see s.tgz LICENSES).
 s.tgz: mikebrady/shairport-sync 5.8.2, see source headers and LICENSES.
 Diagnostics configuration dump disabled. See snow.patch and flags.h.
@@ -6,3 +6,12 @@ tls.tgz: Mbed TLS 2.28.9, Apache-2.0, see LICENSE.
 conf.tgz: libconfig 1.7.3, LGPL, see COPYING.LIB. You may rebuild and
 relink with a modified library using build.sh.
 popt.tgz: popt 1.19, see COPYING.
+
+This software uses libraries from FFmpeg 8.1.4 under LGPL v2.1 or later.
+The complete unmodified source including COPYING.LGPLv2.1 is in ffmpeg.tar.xz
+from https://ffmpeg.org/releases/ffmpeg-8.1.4.tar.xz
+SHA256 8155bdaf6640bfcec206d543a152832d1737a225eb64edf7d9e4f912f0f04bac
+See codecs.sh for the configuration. To relink with modified FFmpeg, extract
+the archive into Source, modify ffmpeg-8.1.4 and run the build in README.md
+from a fresh source tree. No GPL or nonfree FFmpeg components are enabled.
+The samples directory contains generated 523 Hz test tones.

@@ -1,10 +1,16 @@
 # SnowAir
 
-SnowAir receives audio over **AirPlay 1** and **UPnP AV**. Both start automatically. For example, a Mac named Studio advertises `Studio · AirPlay` and `Studio · UPnP`. The menu shows each channel's status. Sender apps may group both entries. The selected output and master volume apply to both channels. AirPlay takes priority and stops UPnP playback. Disconnect AirPlay before starting a new UPnP stream.
+SnowAir receives audio over **AirPlay 1** and **UPnP AV / DLNA**. Both start automatically. For example, a Mac named Studio advertises `Studio · AirPlay` and `Studio · UPnP / DLNA`. The menu shows each channel's status. Sender apps may group both entries. The selected output and master volume apply to both channels. AirPlay takes priority and stops UPnP playback. Disconnect AirPlay before starting a new UPnP stream.
 
 On Windows, try [Stream To Speaker](https://github.com/Mihonarium/StreamToSpeaker) on the same IPv4 subnet. Choose the UPnP entry to stream system audio. Allow local connections on both computers. SSDP uses UDP 1900 and the receiver picks an available HTTP port. The port, delay, conversion profile and IPv4-only settings in SnowAir apply to AirPlay.
 
-UPnP support targets live HTTP audio served directly by the controller at its own numeric IPv4 address. It accepts 16-bit stereo PCM in WAV at 44.1 or 48 kHz and big-endian L16 at 44.1 kHz. Third-party media URLs, compressed codecs, seeking, GENA subscriptions and Sonos grouping are outside this alpha. Use a trusted LAN. There is no password.
+### DLNA audio
+
+For music files, try Windows **Cast to Device** or select SnowAir as the renderer in BubbleUPnP. Pick the music on the controller, including from a NAS. SnowAir fetches the selected HTTP URL directly. The controller and media server must share a local IPv4 subnet with the Mac. URLs must use numeric IPv4 addresses. No proxies, redirects, login, HTTPS or internet streams. Use a trusted LAN. There is no password.
+
+* MP3, AAC (ADTS and M4A), ALAC, FLAC, Ogg Vorbis/Opus, WMA 1/2, PCM WAV, live stereo 16-bit WAV and L16 at 44.1/48 kHz. FFmpeg 8.1.4 audio libraries are built in.
+* Play, stop, pause, resume, volume, mute, track metadata, position, queue one next URI, GENA notifications and time seeking in files. Previous restarts the current track. Seeking depends on the container and server. HTTP byte ranges are recommended, especially for M4A. A live source may disconnect during a long pause.
+* This alpha implements the audio renderer role. No DLNA certification, library browsing on the Mac, DRM, video, Sonos grouping or exhaustive device compatibility testing.
 
 **macOS 15 or later** — use the Sequoia ZIP (arm64/x86_64). The app has separate preferences and asks for local network access. Its ad hoc signature is neither an Apple Developer ID nor notarization. Close other copies first. A UDP path diagnostic of `localNetworkDenied` indicates a system policy denial. A successful Terminal session does not establish Finder permissions. See [Apple TN3179](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy).
 
@@ -30,9 +36,9 @@ The legacy build is unsigned. Playback on Snow Leopard remains unverified. Use o
 
 ## Build
 
-On Linux with a C compiler and libcurl and Expat development headers, run `cd Source && python3 test-renderer.py`. The test uses loopback sockets and a PCM test sink. It does not exercise Bonjour, multicast on a real LAN or CoreAudio.
+On Linux with a C compiler and libcurl and Expat development headers, run `cd Source && bash codecs.sh linux && python3 test-renderer.py`. The test uses loopback sockets and a PCM test sink. It does not exercise Bonjour, multicast on a real LAN or CoreAudio.
 
-Run `bash ci.sh` from a clean checkout on x86_64 Ubuntu 22.04 with Python 3, pip, curl, Git, patch, tar, unzip and zip. The script downloads Zig, cctools, ld64, TAPI and a copy of the 10.6 SDK. Check the SDK licence before building. The SDK is not bundled. Each architecture is compiled separately and combined with lipo.
+Run `bash ci.sh` from a clean checkout on x86_64 Ubuntu 22.04 with a C compiler, GNU Make, Python 3, pip, curl, Git, patch, tar, unzip and zip. The script downloads Zig, cctools, ld64, TAPI and a copy of the 10.6 SDK. Check the SDK licence before building. The SDK is not bundled. Each architecture is compiled separately and combined with lipo.
 
 [Sources and licensing](Source/NOTICE.txt) · [Compatibility patch](Source/snow.patch)
 

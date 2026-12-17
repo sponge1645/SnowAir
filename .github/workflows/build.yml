@@ -19,7 +19,8 @@ jobs:
             sudo apt-get install -y libcurl4-openssl-dev libexpat1-dev
           fi
           cd Source
-          timeout 30 python3 test-renderer.py
+          bash codecs.sh linux
+          timeout 60 python3 test-renderer.py
       - run: bash ci.sh
       - uses: actions/upload-artifact@v4
         with:
