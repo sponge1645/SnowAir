@@ -12,7 +12,7 @@ plutil -insert CFBundleDisplayName -string "SnowAir Sequoia" "$plist"
 for arch in arm64 x86_64; do
   bash codecs.sh "$arch"
   compile_objects
-  xcrun clang -arch "$arch" -Wl,-dead_strip *.o codecs-$arch/{libavformat/libavformat,libavcodec/libavcodec,libswresample/libswresample,libavutil/libavutil}.a -framework Cocoa -framework SystemConfiguration -framework Network -lcurl -lexpat -framework AudioToolbox -framework AudioUnit -framework CoreAudio -o "app-$arch"
+  xcrun clang -arch "$arch" -Wl,-dead_strip *.o codecs-$arch/{libavformat/libavformat,libavcodec/libavcodec,libswresample/libswresample,libavutil/libavutil}.a -framework Cocoa -framework SystemConfiguration -framework Network -framework ServiceManagement -lcurl -lexpat -framework AudioToolbox -framework AudioUnit -framework CoreAudio -o "app-$arch"
   mkdir "obj-$arch"
   mv *.o "obj-$arch/"
 done

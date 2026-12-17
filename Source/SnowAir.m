@@ -16,10 +16,11 @@ static NSString *ComputerName(void) {
 
 #import <CoreAudio/CoreAudio.h>
 #include "Status.inc"
+#include "Login.inc"
 @interface Controller : NSObject <NSApplicationDelegate, NSNetServiceBrowserDelegate, NSMenuDelegate> {
  NSStatusItem *item;
  NSMenu *channelMenu;
- NSMenuItem *button, *heading, *channel, *renderer;
+ NSMenuItem *loginItem, *button, *heading, *channel, *renderer;
  NSTask *task;
  NSString *logPath, *networkMode;
  BOOL stopping, restart, showNetwork;
@@ -115,7 +116,55 @@ static NSString *ComputerName(void) {
  }
  [log closeFile];
 }
+- (void)addLoginItem:(NSMenu *)menu {
+ loginItem=[menu addItemWithTitle:@"Запустить при старте системы" action:@selector(toggleLogin:) keyEquivalent:@""];
+ [loginItem setTarget:self];
+}
+- (LoginState)loginStatus { return LoginStatus(); }
+- (BOOL)setLoginEnabled:(BOOL)enabled error:(NSError **)error {
+ return SetLoginEnabled(enabled,error);
+}
+- (void)refreshLogin {
+ LoginState state=[self loginStatus];
+ [loginItem setState:state==LoginOn ? NSOnState : (state==LoginApproval ? NSMixedState : NSOffState)];
+ [loginItem setToolTip:state==LoginApproval ? @"Нужно разрешение в настройках системы." :
+   @"Открывать SnowAir при входе в вашу учётную запись."];
+}
+- (void)toggleLogin:(id)sender {
+ LoginState state=[self loginStatus];
+ BOOL enable=state!=LoginOn;
+#ifdef SNOW_MODERN
+ if(state==LoginApproval){
+   [NSApp activateIgnoringOtherApps:YES];
+   NSInteger answer=NSRunAlertPanel(@"Автозапуск SnowAir",
+     @"Разрешите SnowAir в разделе «Объекты входа» системных настроек.",
+     @"Открыть настройки",@"Отмена",@"Убрать из автозапуска");
+   if(answer==NSAlertDefaultReturn) [SMAppService openSystemSettingsLoginItems];
+   if(answer!=NSAlertOtherReturn) return;
+   enable=NO;
+ }
+#endif
+ NSError *error=nil;
+ BOOL ok=[self setLoginEnabled:enable error:&error];
+ [self refreshLogin];
+#ifdef SNOW_MODERN
+ if(enable && [loginItem state]==NSMixedState){
+   [NSApp activateIgnoringOtherApps:YES];
+   if(NSRunAlertPanel(@"Автозапуск SnowAir",
+       @"Для запуска при входе разрешите SnowAir в разделе «Объекты входа».",
+       @"Открыть настройки",@"Позже",nil)==NSAlertDefaultReturn)
+     [SMAppService openSystemSettingsLoginItems];
+   return;
+ }
+#endif
+ if(!ok){
+   [NSApp activateIgnoringOtherApps:YES];
+   NSRunAlertPanel(@"Не удалось изменить автозапуск SnowAir",@"%@",@"OK",nil,nil,
+     [error localizedDescription] ?: @"Проверьте список объектов входа в системных настройках.");
+ }
+}
 - (void)menuNeedsUpdate:(NSMenu *)menu {
+ [self refreshLogin];
  if(![task isRunning]) { [channel setTitle:@"AirPlay · остановлен"]; [renderer setTitle:@"UPnP / DLNA · остановлен"]; return; }
  NSFileHandle *file=[NSFileHandle fileHandleForReadingAtPath:logPath];
  unsigned long long size=[file seekToEndOfFile];
@@ -163,6 +212,7 @@ static NSString *ComputerName(void) {
  [renderer setEnabled:NO];
  [menu addItem:[NSMenuItem separatorItem]];
  [self addChannelMenu:menu];
+ [self addLoginItem:menu];
  [[menu addItemWithTitle:@"Настройки…" action:@selector(settings:) keyEquivalent:@","] setTarget:self];
  button=[menu addItemWithTitle:@"Запустить приёмник" action:@selector(toggle:) keyEquivalent:@""];
  [button setTarget:self];

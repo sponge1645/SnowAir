@@ -7,10 +7,16 @@
 int snow_upnp(void) { abort(); }
 int snow_receiver_main(int argc, char **argv) { abort(); }
 
-@interface MenuTest : Controller
+@interface MenuTest : Controller { LoginState simulated; }
 - (void)exercise:(NSString *)expected select:(NSInteger)index;
 @end
 @implementation MenuTest
+// Leave the CI account's login items untouched.
+- (LoginState)loginStatus { return simulated; }
+- (BOOL)setLoginEnabled:(BOOL)enabled error:(NSError **)error {
+  simulated = enabled ? LoginOn : LoginOff;
+  return YES;
+}
 - (void)toggle:(id)sender { abort(); } // Selecting while stopped must stay stopped.
 - (void)checkSelection:(NSString *)expected {
   assert([[self channels] isEqualToString:expected]);
@@ -34,6 +40,16 @@ int snow_receiver_main(int argc, char **argv) { abort(); }
   channel = [menu addItemWithTitle:@"AirPlay" action:NULL keyEquivalent:@""];
   renderer = [menu addItemWithTitle:@"DLNA" action:NULL keyEquivalent:@""];
   [self addChannelMenu:menu];
+  [self addLoginItem:menu];
+  [self menuNeedsUpdate:menu];
+  assert([loginItem state] == NSOffState);
+  [menu performActionForItemAtIndex:[menu indexOfItem:loginItem]];
+  assert(simulated == LoginOn && [loginItem state] == NSOnState);
+  [menu performActionForItemAtIndex:[menu indexOfItem:loginItem]];
+  assert(simulated == LoginOff && [loginItem state] == NSOffState);
+  simulated = LoginApproval;
+  [self menuNeedsUpdate:menu];
+  assert([loginItem state] == NSMixedState);
   assert([channelMenu numberOfItems] == 3);
   [self checkSelection:expected];
   [channelMenu performActionForItemAtIndex:index];

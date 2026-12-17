@@ -26,6 +26,8 @@ An experimental audio receiver for Intel Macs running Mac OS X 10.6 Snow Leopard
 
 Download the SnowAir ZIP from release assets. Extract it, move SnowAir.app to Applications and open it. Allow incoming connections if prompted. On the same LAN, choose the name shown under the broadcast icon in the AirPlay audio picker. Start at low volume.
 
+Enable **Запустить при старте системы** in the menu to open SnowAir at login for the current account. Move the app to Applications first. SnowAir reads the system login item status when the menu opens. A dash on Sequoia indicates approval is pending. Select the item again to open System Settings.
+
 If TCP port 5000 is occupied, SnowAir tries ports 5001–5050 before advertising via Bonjour. Restart the receiver after renaming the computer.
 
 Open **Настройки…** under the broadcast icon. Choose a CoreAudio device, then try **Тест звука** to play a local tone. **Применить** saves the settings and restarts the receiver. Reconnect the sender. An empty name follows the system name. Manual ports use 1024–65535 without fallback. Volume attenuates the sender. Delay offsets AirPlay timing by up to 500 ms either way within buffer limits. Profiles request different conversion quality and target 150/350/550 ms buffers without changing pitch or tempo.
