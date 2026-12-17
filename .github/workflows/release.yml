@@ -72,8 +72,8 @@ jobs:
           sha256sum "$file" "$modern" > SHA256SUMS
           gh release create "$VERSION" "$file" "$modern" SHA256SUMS --target "$GITHUB_SHA" --prerelease --title "SnowAir $VERSION · Snow Leopard & Sequoia" --notes "macOS 15+ (Intel and Apple Silicon) — **$modern**. Separate app identity, ad hoc signature and UDP path diagnostics. No Developer ID or notarization. Local network permission is required. Tested builds do not guarantee LAN playback.
 
-          Snow Leopard (Intel i386/x86_64) — **$file**. Legacy unsigned build. Both receivers start automatically with AirPlay and UPnP / DLNA labels. AirPlay takes priority. Adds audio from a local NAS, MP3, AAC, M4A, FLAC, Ogg, WMA, pause, file seeking and event subscriptions. Requires direct HTTP URLs with numeric local IPv4 addresses. No DLNA certification. No password. Use only on a trusted LAN.
+          Snow Leopard (Intel i386/x86_64) — **$file**. Legacy unsigned build. Choose both channels (default), AirPlay only or UPnP / DLNA only in the SnowAir menu. Switching restarts a running receiver. Only enabled channels are advertised. No password. Use only on a trusted LAN.
 
-          Оба канала работают автоматически. В Stream To Speaker на Windows выберите имя компьютера с подписью UPnP / DLNA. Для трансляции файлов можно попробовать «Передать на устройство» или BubbleUPnP. Чтобы вернуться к UPnP после AirPlay, отключите AirPlay и запустите передачу с ПК заново. Воспроизведение с Windows на реальном Mac пока не проверено.
+          В меню SnowAir → «Каналы» выберите «Оба канала», «Только AirPlay» или «Только UPnP / DLNA». Выбор сохраняется. При смене режима звук прервётся. Обновите список устройств и подключитесь заново.
 
           Для macOS 15 и новее выбирайте **$modern**. Закройте старую версию, перенесите приложение в Программы, запустите через Finder и разрешите локальную сеть для SnowAir Sequoia. Настройки отдельные. Для Snow Leopard используйте **$file**."

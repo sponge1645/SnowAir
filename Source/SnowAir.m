@@ -18,6 +18,7 @@ static NSString *ComputerName(void) {
 #include "Status.inc"
 @interface Controller : NSObject <NSApplicationDelegate, NSNetServiceBrowserDelegate, NSMenuDelegate> {
  NSStatusItem *item;
+ NSMenu *channelMenu;
  NSMenuItem *button, *heading, *channel, *renderer;
  NSTask *task;
  NSString *logPath, *networkMode;
@@ -30,8 +31,49 @@ static NSString *ComputerName(void) {
  NSButton *automatic,*ipv4,*testButton;
  NSTask *tester;
 }
+- (void)toggle:(id)sender;
 @end
 @implementation Controller
+- (NSString *)channels {
+ NSString *value=[[NSUserDefaults standardUserDefaults] stringForKey:@"SnowChannels"];
+ if([value isEqualToString:@"airplay"] || [value isEqualToString:@"dlna"]) return value;
+ return @"both";
+}
+- (void)refreshChannels {
+ NSString *selected=[self channels];
+ for(NSMenuItem *choice in [channelMenu itemArray])
+   [choice setState:[[choice representedObject] isEqual:selected] ? NSOnState : NSOffState];
+ [channel setHidden:[selected isEqualToString:@"dlna"]];
+ [renderer setHidden:[selected isEqualToString:@"airplay"]];
+}
+- (void)selectChannels:(NSMenuItem *)sender {
+ NSString *value=[sender representedObject];
+ if([value isEqual:[self channels]]) return;
+ NSUserDefaults *prefs=[NSUserDefaults standardUserDefaults];
+ [prefs setObject:value forKey:@"SnowChannels"];
+ [prefs synchronize];
+ [self refreshChannels];
+ // Reuse the existing asynchronous stop/restart path. If another selection
+ // arrives before the worker exits, the next launch reads the latest choice.
+ if(task && !stopping){
+   restart=YES;
+   [self toggle:nil];
+ }
+}
+- (void)addChannelMenu:(NSMenu *)menu {
+ NSMenuItem *parent=[menu addItemWithTitle:@"Каналы" action:NULL keyEquivalent:@""];
+ channelMenu=[[[NSMenu alloc] initWithTitle:@"Каналы"] autorelease];
+ [channelMenu setAutoenablesItems:NO];
+ [parent setSubmenu:channelMenu];
+ NSArray *labels=[NSArray arrayWithObjects:@"Оба канала",@"Только AirPlay",@"Только UPnP / DLNA",nil];
+ NSArray *keys=[NSArray arrayWithObjects:@"both",@"airplay",@"dlna",nil];
+ for(NSUInteger i=0;i<[labels count];i++){
+   NSMenuItem *choice=[channelMenu addItemWithTitle:[labels objectAtIndex:i] action:@selector(selectChannels:) keyEquivalent:@""];
+   [choice setRepresentedObject:[keys objectAtIndex:i]];
+   [choice setTarget:self];
+ }
+ [self refreshChannels];
+}
 #include "Settings.inc"
 #include "Network.inc"
 - (void)ended:(NSNotification *)note {
@@ -120,10 +162,11 @@ static NSString *ComputerName(void) {
  renderer=[menu addItemWithTitle:@"UPnP / DLNA · Запуск…" action:NULL keyEquivalent:@""];
  [renderer setEnabled:NO];
  [menu addItem:[NSMenuItem separatorItem]];
+ [self addChannelMenu:menu];
  [[menu addItemWithTitle:@"Настройки…" action:@selector(settings:) keyEquivalent:@","] setTarget:self];
  button=[menu addItemWithTitle:@"Запустить приёмник" action:@selector(toggle:) keyEquivalent:@""];
  [button setTarget:self];
- [[menu addItemWithTitle:@"Проверить локальную сеть…" action:@selector(checkNetwork:) keyEquivalent:@""] setTarget:self];
+ [[menu addItemWithTitle:@"Проверить Bonjour (AirPlay)…" action:@selector(checkNetwork:) keyEquivalent:@""] setTarget:self];
  [[menu addItemWithTitle:@"Открыть журнал" action:@selector(showLog:) keyEquivalent:@""] setTarget:self];
  [menu addItem:[NSMenuItem separatorItem]];
  [[menu addItemWithTitle:@"Выйти из SnowAir" action:@selector(terminate:) keyEquivalent:@"q"] setTarget:NSApp];
@@ -138,17 +181,16 @@ static NSString *ComputerName(void) {
  if([task isRunning]) [task terminate];
 }
 @end
-extern int snow_receiver_main(int argc, char **argv);
+#include "Receiver.inc"
 int main(int argc,char **argv){
  // Use the bundle's main executable for both roles. Keep Shairport's signal
  // handlers, exit hooks and audio threads isolated from the Cocoa event loop.
  if(argc>1 && strcmp(argv[1],"--snow-receiver")==0){
    argv[1]=argv[0];
-   fprintf(stderr,"SnowAir 0.4.0: integrated receiver, pid %d, IPv4 only %s, manual port %s\n",
-     (int)getpid(),getenv("SNOW_IPV4")?"yes":"no",getenv("SNOW_MANUAL")?"yes":"no");
-   extern void snow_upnp(void);
-   if(!getenv("SNOW_TEST")) snow_upnp();
-   return snow_receiver_main(argc-1,argv+1);
+   fprintf(stderr,"SnowAir 0.4.1: integrated receiver, pid %d, IPv4 only %s, manual port %s, channels %s\n",
+     (int)getpid(),getenv("SNOW_IPV4")?"yes":"no",getenv("SNOW_MANUAL")?"yes":"no",
+     getenv("SNOW_CHANNELS")?getenv("SNOW_CHANNELS"):"both");
+   return run_receiver(argc-1,argv+1);
  }
  NSAutoreleasePool *pool=[[NSAutoreleasePool alloc] init];
  [NSApplication sharedApplication];

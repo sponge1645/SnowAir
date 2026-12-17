@@ -105,8 +105,6 @@ static void halt(void) {
 }
 // Called only at stream boundaries, outside CoreAudio's render callback.
 void snow_air(int active) {
-  if (!friendly[0])
-    return;
   pthread_mutex_lock(&lock);
   if (active != airplay) {
     if (active)
@@ -972,17 +970,17 @@ static int launch(void *(*fun)(void *)) {
   pthread_detach(id);
   return 1;
 }
-void snow_upnp(void) {
+int snow_upnp(void) {
   const char *name = getenv("SNOW_UPNP_NAME"), *uuid = getenv("SNOW_UPNP_UUID");
   if (!name || !uuid || strlen(uuid) != 36 ||
       strspn(uuid, "-0123456789abcdefABCDEF") != 36 ||
       !escape(friendly, sizeof(friendly), name))
-    return;
+    return 0;
   snprintf(udn, sizeof(udn), "uuid:%s", uuid);
   targets[1] = udn;
   if (curl_global_init(CURL_GLOBAL_DEFAULT) != 0) {
     fprintf(stderr, "SnowAir: UPnP unavailable (libcurl)\n");
-    return;
+    return 0;
   }
   listener = endpoint(SOCK_STREAM, 0);
   ssdp = endpoint(SOCK_DGRAM, 1900);
@@ -995,14 +993,15 @@ void snow_upnp(void) {
       close(listener);
     if (ssdp >= 0)
       close(ssdp);
-    return;
+    return 0;
   }
   http_port = ntohs(addr.sin_port);
   if (!launch(player) || !launch(http) || !launch(discover) ||
       !launch(events)) {
     fprintf(stderr, "SnowAir: UPnP unavailable (threads)\n");
-    return;
+    return 0;
   }
   atexit(goodbye);
   fprintf(stderr, "SnowAir: UPnP ready port %d\n", http_port);
+  return 1;
 }

@@ -26,3 +26,18 @@ jobs:
         with:
           name: SnowAir
           path: SnowAir.zip
+  menu:
+    runs-on: macos-15-intel
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Exercise the channel menu across independent app launches
+        working-directory: Source
+        run: |
+          xcrun clang -Wno-deprecated-declarations test-channels.m -o SnowAirMenuTest -framework Cocoa -framework CoreAudio -framework SystemConfiguration
+          ./SnowAirMenuTest both 2
+          ./SnowAirMenuTest dlna 1
+          ./SnowAirMenuTest airplay 0
+          ./SnowAirMenuTest both 0

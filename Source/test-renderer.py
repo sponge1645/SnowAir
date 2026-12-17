@@ -177,12 +177,62 @@ def check(proc, source):
 
 with tempfile.TemporaryDirectory() as tmp, http.server.ThreadingHTTPServer(('127.0.0.1',0), Stream) as source:
     threading.Thread(target=source.serve_forever,daemon=True).start()
-    main=b'#include "Renderer.c"\nint main(void){snow_upnp();while(getchar()!=EOF)snow_air(1);return 0;}'
+    # Exercise the production dispatch with the real UPnP server. Substitute
+    # only Shairport's macOS entry point so its invocation is observable.
+    main=b'''#include "Renderer.c"
+#include "Receiver.inc"
+int snow_receiver_main(int argc, char **argv){
+    fprintf(stderr,"Shairport entry\\n");
+    while(getchar()!=EOF)snow_air(1);
+    return 0;
+}
+int main(int argc,char **argv){return run_receiver(argc,argv);}
+'''
     subprocess.run(['cc','-Wno-deprecated-declarations','-Icodecs-linux','-Iffmpeg-8.1.4','-x','c','-','-x','none','-o',tmp+'/test',
         *['codecs-linux/lib'+x+'/lib'+x+'.a' for x in ('avformat','avcodec','swresample','avutil')],
         '-lcurl','-lexpat','-pthread','-lm'],input=main,check=True)
-    proc=subprocess.Popen([tmp+'/test'],stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0,
-        env=dict(os.environ,SNOW_UPNP_UUID='01234567-0123-4123-bcde-123456789abc',SNOW_UPNP_NAME=name))
+    def worker(mode, tone=False):
+        env=dict(os.environ,SNOW_UPNP_UUID='01234567-0123-4123-bcde-123456789abc',SNOW_UPNP_NAME=name)
+        env.pop('SNOW_TEST',None)
+        env.pop('SNOW_CHANNELS',None)
+        if mode: env['SNOW_CHANNELS']=mode
+        if tone: env['SNOW_TEST']='1'
+        return subprocess.Popen([tmp+'/test'],stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE,bufsize=0,env=env)
+    def first_line(proc):
+        assert select.select([proc.stderr],[],[],4)[0]
+        return proc.stderr.readline()
+    def ssdp_free():
+        with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as udp:
+            udp.bind(('127.0.0.1',1900))
+    for mode in ('both',None,'dlna','airplay','dlna'):
+        proc=worker(mode)
+        try:
+            if mode!='airplay':
+                msg=first_line(proc)
+                assert b'UPnP ready' in msg,msg
+                conn=http.client.HTTPConnection('127.0.0.1',int(msg.split()[-1]),timeout=3)
+                conn.request('GET','/device.xml')
+                assert ET.fromstring(conn.getresponse().read()).findtext('.//{*}friendlyName')==name
+                conn.close()
+            else:
+                ssdp_free()
+            if mode=='dlna':
+                assert not select.select([proc.stderr],[],[],0.15)[0]
+                proc.terminate()
+                assert proc.wait(timeout=3)==0
+            else:
+                assert b'Shairport entry' in first_line(proc)
+                proc.stdin.close()
+                assert proc.wait(timeout=3)==0
+        finally:
+            if proc.poll() is None: proc.kill();proc.wait()
+        ssdp_free()
+    proc=worker('dlna',tone=True)
+    proc.stdin.close()
+    assert proc.wait(timeout=3)==0 and proc.stderr.read()==b'Shairport entry\n'
+    print('Receiver modes, default, stop/rebind and local tone OK')
+    proc=worker('both')
     try: check(proc,source)
     finally:
         proc.terminate();proc.wait()

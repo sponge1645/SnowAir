@@ -125,6 +125,7 @@
    CFRelease(ident);
    [prefs setObject:uid forKey:@"RendererUUID"];
  }
+ [env setObject:[self channels] forKey:@"SNOW_CHANNELS"];
  [env setObject:uid forKey:@"SNOW_UPNP_UUID"];
  [env setObject:[name stringByAppendingString:@" · UPnP / DLNA"] forKey:@"SNOW_UPNP_NAME"];
  [env removeObjectForKey:@"SNOW_IPV4"];
