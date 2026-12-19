@@ -38,10 +38,11 @@ jobs:
         working-directory: Source
         run: |
           xcrun clang -DSNOW_MODERN=1 -framework ServiceManagement -Wno-deprecated-declarations test-channels.m -o SnowAirMenuTest -framework Cocoa -framework CoreAudio -framework SystemConfiguration
-          ./SnowAirMenuTest both 2
-          ./SnowAirMenuTest dlna 1
-          ./SnowAirMenuTest airplay 0
-          ./SnowAirMenuTest both 0
-          ./SnowAirMenuTest both 3
-          ./SnowAirMenuTest scream 4
-          ./SnowAirMenuTest vban 0
+          ./SnowAirMenuTest airplay,dlna 1 airplay
+          ./SnowAirMenuTest airplay 2 airplay,vban
+          ./SnowAirMenuTest airplay,vban 0 vban
+          ./SnowAirMenuTest vban 3 vban,scream
+          ./SnowAirMenuTest vban,scream 0 airplay,vban,scream
+          ./SnowAirMenuTest airplay,vban,scream 1 airplay,dlna,vban,scream
+          ./SnowAirMenuTest airplay,dlna,vban,scream 2 airplay,dlna,scream
+          ./SnowAirMenuTest airplay,dlna,scream 3 airplay,dlna

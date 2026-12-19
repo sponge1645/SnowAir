@@ -1,17 +1,17 @@
 # SnowAir
 
-SnowAir receives audio over **AirPlay 1** and **UPnP AV / DLNA**. Both start by default. For example, a Mac named Studio advertises `Studio · AirPlay` and `Studio · UPnP / DLNA`. The menu shows each channel's status. If a sender merges or replaces them, open **Каналы** in the SnowAir menu and choose **Только AirPlay** or **Только UPnP / DLNA**. Only the chosen receiver runs and advertises. Select **AirPlay + UPnP / DLNA** to restore both. The choice persists across launches. Switching interrupts playback and restarts a running receiver. Refresh the device list if the sender cached the previous service. The selected output and master volume apply to both channels. AirPlay takes priority and stops UPnP playback. Disconnect AirPlay before starting a new UPnP stream.
+SnowAir receives audio over **AirPlay 1** and **UPnP AV / DLNA**. Both start by default. For example, a Mac named Studio advertises `Studio · AirPlay` and `Studio · UPnP / DLNA`. The menu shows each channel's status. Check individual protocols in **Каналы**. At least one stays selected. The choice persists across launches. Switching interrupts playback and restarts a running receiver. Refresh the device list if the sender cached the previous service. The selected output and master volume apply to both channels. AirPlay takes priority and stops UPnP playback. Disconnect AirPlay before starting a new UPnP stream.
 
 On Windows, try [Stream To Speaker](https://github.com/Mihonarium/StreamToSpeaker) on the same IPv4 subnet. Choose the UPnP entry to stream system audio. Allow local connections on both computers. SSDP uses UDP 1900 and the receiver picks an available HTTP port. The port, delay and IPv4-only settings in SnowAir apply to AirPlay.
 
 ### Windows system audio
 
-Choose one dedicated mode under **Каналы**. This stops AirPlay and DLNA. Use a trusted local IPv4 subnet. Incoming audio is unauthenticated.
+Enable VBAN or Scream alongside AirPlay and DLNA. CoreAudio mixes overlapping UDP and TV audio. The monitor follows one active source at a time. Use a trusted local IPv4 subnet. Incoming audio is unauthenticated.
 
-* **Только Scream** — install the [Windows driver](https://github.com/duncanthrax/scream/releases) and select Scream as stereo playback device. Default multicast 239.255.77.77 on UDP 4010, or unicast to this Mac.
-* **Только VBAN** — in [VoiceMeeter Banana](https://vb-audio.com/Voicemeeter/banana.htm), route Windows playback to B1, enable VBAN and an outgoing B1 stereo stream to the Mac's IPv4 address on UDP 6980. Choose PCM 16 bit at 48 kHz.
+* **Scream** — install the [Windows driver](https://github.com/duncanthrax/scream/releases) and select Scream as stereo playback device. Default multicast 239.255.77.77 on UDP 4010, or unicast to this Mac.
+* **VBAN** — in [VoiceMeeter Banana](https://vb-audio.com/Voicemeeter/banana.htm), route Windows playback to B1, enable VBAN and an outgoing B1 stereo stream to the Mac's IPv4 address on UDP 6980. Choose PCM 16 bit at 48 kHz.
 
-First active sender and stream wins until 300 ms idle. Integer PCM mono/stereo 16/24/32 bit input, 16-bit stereo output. Try **Минимальная задержка · UDP** (30 ms) with 48 kHz stereo. For dropouts try 60–100 ms. The live receiver uses 2–4 ms blocks, a dedicated reader, a bounded PCM queue with 40 ms of extra space for bursts and fractional rate correction up to ±1000 ppm. The monitor shows occupancy and capacity separately from the startup threshold. After a stall, datagrams older than 60 ms and excess oldest PCM blocks are skipped. **Сбросить буфер UDP** clears pending playback without closing the socket. UDP queue depth counts application packets. Wait time uses the socket timestamp where available. AudioUnit shows queued PCM time before the render callback. The live output counts frames pulled by CoreAudio and episodes of silence padding. These counters cannot confirm sound at the speakers.
+First active sender and stream wins until 300 ms idle. Integer PCM mono/stereo 16/24/32 bit input, 16-bit stereo output. Start with 150 ms buffering. No clock drift correction for these UDP inputs.
 
 ### DLNA audio
 
@@ -39,7 +39,7 @@ Enable **Запустить при старте системы** in the menu to 
 
 If TCP port 5000 is occupied, SnowAir tries ports 5001–5050 before advertising via Bonjour. Restart the receiver after renaming the computer.
 
-Open **Настройки…** under the broadcast icon. Choose a CoreAudio device, then try **Тест звука** to play a local tone. **Применить** saves the settings and restarts the receiver. Reconnect the sender. An empty name follows the system name. Manual ports use 1024–65535 without fallback. Volume attenuates the sender. Delay offsets AirPlay timing by up to 500 ms either way within buffer limits. Profiles select AirPlay conversion quality and set a shared buffer target of 150, 350, 550 or 1500 ms. Adjust **Буфер** separately in 10 ms steps up to 3000 ms (minimum 10 ms for Scream/VBAN and 100 ms for AirPlay/DLNA).
+Open **Настройки…** under the broadcast icon. Choose a CoreAudio device, then try **Тест звука** to play a local tone. **Применить** saves the settings and restarts the receiver. Reconnect the sender. An empty name follows the system name. Manual ports use 1024–65535 without fallback. Volume attenuates the sender. Delay offsets AirPlay timing by up to 500 ms either way within buffer limits. Profiles select AirPlay conversion quality and set a shared buffer target of 150, 350, 550 or 1500 ms. Adjust **Буфер** separately from 100 to 3000 ms in 50 ms steps.
 
 For intermittent audio, try **Режим звука → Стабильный** (1500 ms), apply and reconnect. DLNA prefills a bounded PCM queue before playback and after starvation. AirPlay keeps up to 550 ms in the output queue and adds the remainder to the RTP timeline. This adds 950 ms of latency in the stable profile and can affect video sync.
 
@@ -57,7 +57,7 @@ Run `bash ci.sh` from a clean checkout on x86_64 Ubuntu 22.04 with a C compiler,
 
 [Sources and licensing](Source/NOTICE.txt) · [Compatibility patch](Source/snow.patch)
 
-For IPv6 timing errors, try **Только IPv4** in Settings and reconnect. This limits AirPlay to IPv4, leaves Bonjour discovery unchanged and requires IPv4 on both devices.
+For IPv6 timing errors, try **IPv4** in Settings and reconnect. This limits AirPlay to IPv4, leaves Bonjour discovery unchanged and requires IPv4 on both devices.
 
 ### Comparing Finder and Terminal with the legacy build
 

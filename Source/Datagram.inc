@@ -52,30 +52,14 @@ static int join_scream(int fd) {
 }
 
 static int push_datagram(Stream *s, Datagram *d, int silence) {
-  Playback *fifo=s->fifo;
   const unsigned char *p=d->data+d->width-2;
   for (int i=0;i<d->count;i++) {
-    int pair[2];
-    for(int c=0;c<2;c++) {
+    for (int c=0;c<2;c++) {
       int j=(i*d->channels+(d->channels==2 ? c : 0))*d->width;
-      pair[c]=silence ? 0 : (int16_t)(p[j]|(p[j+1]<<8));
+      s->pcm[s->used++]=silence ? 0 : p[j];
+      s->pcm[s->used++]=silence ? 0 : p[j+1];
     }
-    if(!fifo->primed) {
-      memcpy(fifo->previous,pair,sizeof pair);
-      fifo->phase=1;
-      fifo->primed=1;
-    }
-    while(fifo->phase<=1) {
-      for(int c=0;c<2;c++) {
-        int16_t value=fifo->previous[c]+(pair[c]-fifo->previous[c])*fifo->phase;
-        memcpy(s->pcm+s->used,&value,2);
-        s->used+=2;
-      }
-      fifo->phase+=1+fifo->ppm*1e-6;
-      if(s->used==fifo->block_frames*4 && !submit(s)) return 0;
-    }
-    fifo->phase-=1;
-    memcpy(fifo->previous,pair,sizeof pair);
+    if (s->used==sizeof s->pcm && !submit(s)) return 0;
   }
   return 1;
 }
@@ -85,9 +69,7 @@ int snow_udp(int vban) {
   pcm_source=vban ? "VBAN" : "Scream";
   int fd=socket(AF_INET,SOCK_DGRAM,0);
   if (fd<0) return 1;
-  int stamp=1;
-  setsockopt(fd,SOL_SOCKET,SO_TIMESTAMP,&stamp,sizeof stamp);
-  int size=64*1024;
+  int size=512*1024;
   setsockopt(fd,SOL_SOCKET,SO_RCVBUF,&size,sizeof size);
   struct sockaddr_in addr={0};
   addr.sin_family=AF_INET;
@@ -104,36 +86,28 @@ int snow_udp(int vban) {
   Stream s={0};
   Datagram active={0};
   struct sockaddr_in peer={0};
-  static LiveInbox inbox;
-  inbox.fd=fd;
-  pthread_mutex_init(&inbox.lock,NULL);
-  pthread_cond_init(&inbox.changed,NULL);
-  pthread_t reader;
-  if(pthread_create(&reader,NULL,receive_live,&inbox)) return 1;
-  pthread_detach(reader);
-  int control=getenv("SNOW_RESET_PIPE") && !fcntl(0,F_SETFL,O_NONBLOCK);
-  double last=0;
+  unsigned char packet[4096];
+  struct timeval last={0};
   for (;;) {
-    char request[64];
-    int reset=control && read(0,request,sizeof request)>0;
-    LivePacket pkt;
-    int ready=take_live(&inbox,&pkt,reset);
-    if(ready<0) return 1;
-    double now=wall_seconds();
-    if(s.fifo && (reset || now-last>.3)) {
-      if(reset) {
-        pthread_mutex_lock(&lock);
-        playing=0;
-        pthread_mutex_unlock(&lock);
-      } else submit(&s);
+    fd_set set;
+    FD_ZERO(&set);
+    FD_SET(fd,&set);
+    struct timeval timeout={0,100000};
+    int ready=select(fd+1,&set,NULL,NULL,&timeout);
+    if (ready<0 && errno==EINTR) continue;
+    if (ready<0) return 1;
+    struct timeval now;
+    gettimeofday(&now,NULL);
+    if (s.fifo && ((now.tv_sec-last.tv_sec)*1000000LL+now.tv_usec-last.tv_usec)>300000) {
+      submit(&s);
       finish_output(&s);
       memset(&s,0,sizeof s);
       fprintf(stderr,"SnowAir: %s stopped\n",pcm_source);
     }
-    if(!ready) continue;
-    struct sockaddr_in from=pkt.from;
-    int n=pkt.size;
-    unsigned char *packet=pkt.bytes;
+    if (!ready) continue;
+    struct sockaddr_in from;
+    socklen_t len=sizeof from;
+    int n=recvfrom(fd,packet,sizeof packet,0,(struct sockaddr *)&from,&len);
     Datagram d={0};
     if (!parse_audio(&d,packet,n,vban)) {
       meter_receive(meter_kind,0,0,0,NULL,0,0,1); continue;
@@ -145,7 +119,6 @@ int snow_udp(int vban) {
       peer=from;
       active=d;
       s.rate=d.rate;
-      s.live=1;
       playing=1;
       s.ticket=generation;
 #ifdef __APPLE__
@@ -175,7 +148,7 @@ int snow_udp(int vban) {
         active.seq=d.seq;
       }
     }
-    last=wall_seconds();
+    last=now;
     char ip[INET_ADDRSTRLEN];
     meter_receive(meter_kind,n,d.width*8,d.channels,
                   inet_ntop(AF_INET,&from.sin_addr,ip,sizeof ip),missed,0,0);

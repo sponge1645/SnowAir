@@ -23,14 +23,16 @@ static NSString *ComputerName(void) {
  NSStatusItem *item;
  NSMenu *channelMenu;
  NSMenuItem *loginItem, *button, *heading, *channel, *renderer;
- NSTask *task;
+ NSMutableDictionary *workers;
+ NSMenuItem *udpRows[2];
+ SnowMeter latest[5];
+ int displayed;
  NSString *logPath, *networkMode;
  BOOL stopping, restart, showNetwork;
  NSNetServiceBrowser *browser;
  NSWindow *panel;
  Monitor *monitor;
- NSPipe *meterPipe,*commands;
- NSButton *purge;
+ NSPipe *meterPipe;
  NSTimer *meterTimer;
  SnowMeter pending;
  size_t received;
@@ -43,28 +45,47 @@ static NSString *ComputerName(void) {
 - (void)toggle:(id)sender;
 @end
 @implementation Controller
-- (NSString *)channels {
+- (NSArray *)channels {
  NSString *value=[[NSUserDefaults standardUserDefaults] stringForKey:@"SnowChannels"];
- if([value isEqual:@"scream"] || [value isEqual:@"vban"] || [value isEqualToString:@"airplay"] || [value isEqualToString:@"dlna"]) return value;
- return @"both";
+ NSArray *saved=[value componentsSeparatedByString:@","];
+ NSMutableArray *result=[NSMutableArray array];
+ for(NSString *key in [NSArray arrayWithObjects:@"airplay",@"dlna",@"vban",@"scream",nil])
+   if([saved containsObject:key]) [result addObject:key];
+ return [result count]?result:[NSArray arrayWithObjects:@"airplay",@"dlna",nil];
+}
+// AirPlay and DLNA share their original priority logic. Each UDP receiver
+// needs its own renderer state, audio queue and socket.
+- (NSArray *)workerModes {
+ NSArray *keys=[self channels];
+ NSMutableArray *modes=[NSMutableArray arrayWithArray:keys];
+ if([keys containsObject:@"airplay"] && [keys containsObject:@"dlna"])
+   [modes replaceObjectsInRange:NSMakeRange(0,2) withObjectsFromArray:[NSArray arrayWithObject:@"both"]];
+ return modes;
 }
 - (void)refreshChannels {
- NSString *selected=[self channels];
- for(NSMenuItem *choice in [channelMenu itemArray])
-   [choice setState:[[choice representedObject] isEqual:selected] ? NSOnState : NSOffState];
- [channel setHidden:!([selected isEqual:@"both"] || [selected isEqual:@"airplay"])];
- [renderer setHidden:[selected isEqualToString:@"airplay"]];
+ NSArray *keys=[self channels];
+ for(NSMenuItem *choice in [channelMenu itemArray]) {
+   BOOL on=[keys containsObject:[choice representedObject]];
+   [choice setState:on?NSOnState:NSOffState];
+   [choice setEnabled:!on || [keys count]>1];
+ }
+ [channel setHidden:![keys containsObject:@"airplay"]];
+ [renderer setHidden:![keys containsObject:@"dlna"]];
+ [udpRows[0] setHidden:![keys containsObject:@"vban"]];
+ [udpRows[1] setHidden:![keys containsObject:@"scream"]];
 }
 - (void)selectChannels:(NSMenuItem *)sender {
- NSString *value=[sender representedObject];
- if([value isEqual:[self channels]]) return;
+ NSString *key=[sender representedObject];
+ NSMutableArray *keys=[NSMutableArray arrayWithArray:[self channels]];
+ if([keys containsObject:key]) [keys removeObject:key]; else [keys addObject:key];
+ if(![keys count]) return;
  NSUserDefaults *prefs=[NSUserDefaults standardUserDefaults];
- [prefs setObject:value forKey:@"SnowChannels"];
+ [prefs setObject:[keys componentsJoinedByString:@","] forKey:@"SnowChannels"];
  [prefs synchronize];
  [self refreshChannels];
  // Reuse the existing asynchronous stop/restart path. If another selection
  // arrives before the worker exits, the next launch reads the latest choice.
- if(task && !stopping){
+ if(workers && !stopping){
    restart=YES;
    [self toggle:nil];
  }
@@ -74,8 +95,8 @@ static NSString *ComputerName(void) {
  channelMenu=[[[NSMenu alloc] initWithTitle:@"Каналы"] autorelease];
  [channelMenu setAutoenablesItems:NO];
  [parent setSubmenu:channelMenu];
- NSArray *labels=[NSArray arrayWithObjects:@"AirPlay + UPnP / DLNA",@"Только AirPlay",@"Только UPnP / DLNA",@"Только Scream",@"Только VBAN",nil];
- NSArray *keys=[NSArray arrayWithObjects:@"both",@"airplay",@"dlna",@"scream",@"vban",nil];
+ NSArray *labels=[NSArray arrayWithObjects:@"AirPlay",@"UPnP / DLNA",@"VBAN",@"Scream",nil];
+ NSArray *keys=[NSArray arrayWithObjects:@"airplay",@"dlna",@"vban",@"scream",nil];
  for(NSUInteger i=0;i<[labels count];i++){
    NSMenuItem *choice=[channelMenu addItemWithTitle:[labels objectAtIndex:i] action:@selector(selectChannels:) keyEquivalent:@""];
    [choice setRepresentedObject:[keys objectAtIndex:i]];
@@ -87,21 +108,39 @@ static NSString *ComputerName(void) {
 #include "Network.inc"
 - (void)pollMeter:(NSTimer *)timer {
  if(!meterPipe) return;
+ double now=0;
+ BOOL fresh[5]={0};
  int fd=[[meterPipe fileHandleForReading] fileDescriptor];
  for(int i=0;i<32;i++){
    ssize_t count=read(fd,(char*)&pending+received,sizeof pending-received);
    if(count<=0) break;
    received+=count;
    if(received==sizeof pending){
-     if(pending.kind>=0 && pending.kind<=4) [monitor sample:pending];
+     if(pending.kind>=0 && pending.kind<=4){
+       latest[pending.kind]=pending;
+       fresh[pending.kind]=YES;
+       now=fmax(now,pending.time);
+     }
      received=0;
    }
  }
+ // Prefer audible PCM over a continuous silent Windows stream.
+ if(!now) return;
+ int best=0, score=-1;
+ for(int i=1;i<=4;i++){
+   SnowMeter m=latest[i];
+   if(!m.kind || now-m.time>.45) continue;
+   int rank=now-m.pcm<.35 ? (fmax(m.peak[0],m.peak[1])>.001?3:2) : now-m.rx<.5?1:0;
+   if(rank>score){best=i;score=rank;}
+ }
+ if(fresh[best] || best!=displayed){
+   displayed=best;
+   [monitor sample:latest[best]];
+ }
 }
 - (void)stopMeter {
+ memset(latest,0,sizeof latest); displayed=0;
  [meterTimer invalidate]; meterTimer=nil;
- [purge setEnabled:NO];
- [commands release]; commands=nil;
  [meterPipe release]; meterPipe=nil; received=0;
  [monitor reset:NO];
 }
@@ -112,52 +151,66 @@ static NSString *ComputerName(void) {
    if(status) NSRunAlertPanel(@"SnowAir",@"Тест не удался (код %d). Проверьте аудиовыход.",@"OK",nil,nil,status);
    return;
  }
- if ([note object]!=task) return;
+ NSArray *keys=[workers allKeysForObject:[note object]];
+ if(![keys count]) return;
+ [workers removeObjectForKey:[keys objectAtIndex:0]];
+ if(!stopping) [item setTitle:@" !"];
+ if([workers count]) return;
+ [workers release]; workers=nil;
  [self stopMeter];
  [item setTitle:stopping ? @" ○" : @" !"];
  [button setTitle:@"Запустить приёмник"];
  [button setEnabled:YES];
- [task release]; task=nil;
  if(restart){restart=NO;[self toggle:nil];}
 }
+- (void)terminateWorkers {
+ for(NSTask *worker in [workers allValues])
+   if([worker isRunning]) [worker terminate];
+}
 - (void)toggle:(id)sender {
- if (task) {
+ if (workers) {
    stopping=YES; [button setEnabled:NO];
-   if ([task isRunning]) [task terminate];
+   [self terminateWorkers];
    return;
  }
  stopping=NO;
- task=[[NSTask alloc] init];
+ workers=[[NSMutableDictionary alloc] init];
  NSDictionary *settings=[self saved];
- [self prepare:task values:settings test:NO];
+
  [networkMode release];
  networkMode=[[NSString alloc] initWithFormat:@"%@ · %@",[[settings objectForKey:@"ipv4"] boolValue]?@"IPv4":@"IPv4/IPv6",[[settings objectForKey:@"auto"] boolValue]?@"авто":[settings objectForKey:@"port"]];
  [[NSFileManager defaultManager] createFileAtPath:logPath contents:nil attributes:nil];
  NSFileHandle *log=[NSFileHandle fileHandleForWritingAtPath:logPath];
- if(log) [task setStandardError:log];
  meterPipe=[[NSPipe alloc] init];
  fcntl([[meterPipe fileHandleForReading] fileDescriptor],F_SETFL,O_NONBLOCK);
- [task setStandardOutput:meterPipe];
- NSMutableDictionary *env=[NSMutableDictionary dictionaryWithDictionary:[task environment]];
- [env setObject:@"1" forKey:@"SNOW_METER"];
- if([[self channels] isEqual:@"scream"] || [[self channels] isEqual:@"vban"]){
-   commands=[[NSPipe alloc] init];
-   fcntl([[commands fileHandleForWriting] fileDescriptor],F_SETFL,O_NONBLOCK);
-   [env setObject:@"1" forKey:@"SNOW_RESET_PIPE"];
-   [task setStandardInput:commands];
- }
- [task setEnvironment:env];
  if(!monitor) monitor=[[Monitor alloc] initWithFrame:NSMakeRect(490,15,450,410)];
  [monitor reset:YES];
- @try {
-   [task launch];
-   [purge setEnabled:commands!=nil];
+ [item setTitle:@""];
+ // Share the write handle explicitly. Each atomic record fits in PIPE_BUF.
+ for(NSString *key in [self workerModes]){
+   NSTask *worker=[[[NSTask alloc] init] autorelease];
+   [self prepare:worker values:settings test:NO];
+   if(log) [worker setStandardError:log];
+   [worker setStandardOutput:[meterPipe fileHandleForWriting]];
+   NSMutableDictionary *env=[NSMutableDictionary dictionaryWithDictionary:[worker environment]];
+   [env setObject:key forKey:@"SNOW_CHANNELS"];
+   [env setObject:@"1" forKey:@"SNOW_METER"];
+   [worker setEnvironment:env];
+   @try {
+     [worker launch];
+     [workers setObject:worker forKey:key];
+   } @catch(NSException *ex){
+     [item setTitle:@" !"];
+     NSLog(@"SnowAir %@ %@",key,[ex reason]);
+   }
+ }
+ [[meterPipe fileHandleForWriting] closeFile];
+ if([workers count]){
    meterTimer=[NSTimer scheduledTimerWithTimeInterval:0.1 target:self selector:@selector(pollMeter:) userInfo:nil repeats:YES];
-   [item setTitle:@""];
    [button setTitle:@"Остановить приёмник"];
- } @catch(NSException *ex){
-   [self stopMeter]; [task release]; task=nil; [item setTitle:@" !"];
-   NSRunAlertPanel(@"SnowAir",@"%@",@"OK",nil,nil,[ex reason]);
+ } else {
+   [workers release];workers=nil;
+   [self stopMeter];
  }
  [log closeFile];
 }
@@ -210,8 +263,15 @@ static NSString *ComputerName(void) {
 }
 - (void)menuNeedsUpdate:(NSMenu *)menu {
  [self refreshLogin];
- NSString *label=[[self channels] isEqual:@"scream"] ? @"Scream · UDP 4010" : [[self channels] isEqual:@"vban"] ? @"VBAN · UDP 6980" : @"UPnP / DLNA";
- if(![task isRunning]) { [channel setTitle:@"AirPlay · остановлен"]; [renderer setTitle:[label stringByAppendingString:@" · остановлен"]]; return; }
+ NSString *label=@"UPnP / DLNA";
+ for(int i=0;i<2;i++){
+   NSString *key=i?@"scream":@"vban";
+   SnowMeter m=latest[i?SnowScream:SnowVBAN];
+   NSString *status=!workers || stopping?@"Остановлен":![workers objectForKey:key]?@"Недоступен":
+     m.rx && m.time-m.rx<.5?@"Приём":@"Ожидание";
+   [udpRows[i] setTitle:[NSString stringWithFormat:@"%@ · %@",i?@"Scream · UDP 4010":@"VBAN · UDP 6980",status]];
+ }
+ if(!workers || stopping) { [channel setTitle:@"AirPlay · остановлен"]; [renderer setTitle:@"UPnP / DLNA · остановлен"]; return; }
  NSFileHandle *file=[NSFileHandle fileHandleForReadingAtPath:logPath];
  unsigned long long size=[file seekToEndOfFile];
  [file seekToFileOffset:size>32768 ? size-32768 : 0];
@@ -221,7 +281,7 @@ static NSString *ComputerName(void) {
  NSString *state=@"Ожидание";
  NSString *upnp=@"Ожидание";
  for(NSString *line in [log componentsSeparatedByString:@"\n"]){
-   if([line rangeOfString:@"SnowAir: UPnP "].location!=NSNotFound || [line rangeOfString:@"SnowAir: Scream "].location!=NSNotFound || [line rangeOfString:@"SnowAir: VBAN "].location!=NSNotFound){
+   if([line rangeOfString:@"SnowAir: UPnP "].location!=NSNotFound){
      if([line rangeOfString:@"unavailable"].location!=NSNotFound) upnp=@"Недоступен";
      if([line rangeOfString:@"connecting"].location!=NSNotFound) upnp=@"Подключение…";
      if([line rangeOfString:@"buffering"].location!=NSNotFound) upnp=@"Заполнение буфера…";
@@ -241,6 +301,10 @@ static NSString *ComputerName(void) {
  NSRange marker=[log rangeOfString:@"SnowAir RTSP port " options:NSBackwardsSearch];
  int activePort=marker.location==NSNotFound ? 0 : [[log substringFromIndex:NSMaxRange(marker)] intValue];
  NSString *activeMode=activePort ? [NSString stringWithFormat:@"%@ · %d",[[networkMode componentsSeparatedByString:@" · "] objectAtIndex:0],activePort] : networkMode;
+ if(![workers objectForKey:@"both"]){
+   if(![workers objectForKey:@"airplay"]) state=@"Недоступен";
+   if(![workers objectForKey:@"dlna"]) upnp=@"Недоступен";
+ }
  [channel setTitle:[NSString stringWithFormat:@"AirPlay · %@ · %@",activeMode,state]];
  [renderer setTitle:[NSString stringWithFormat:@"%@ · %@",label,upnp]];
 }
@@ -257,6 +321,10 @@ static NSString *ComputerName(void) {
  [channel setEnabled:NO];
  renderer=[menu addItemWithTitle:@"UPnP / DLNA · Запуск…" action:NULL keyEquivalent:@""];
  [renderer setEnabled:NO];
+ for(int i=0;i<2;i++){
+   udpRows[i]=[menu addItemWithTitle:@"UDP" action:NULL keyEquivalent:@""];
+   [udpRows[i] setEnabled:NO];
+ }
  [menu addItem:[NSMenuItem separatorItem]];
  [self addChannelMenu:menu];
  [self addLoginItem:menu];
@@ -275,7 +343,7 @@ static NSString *ComputerName(void) {
 - (void)applicationWillTerminate:(NSNotification *)note {
  [self stopBrowse];
  restart=NO; if([tester isRunning]) [tester terminate];
- if([task isRunning]) [task terminate];
+ [self terminateWorkers];
 }
 @end
 #include "Receiver.inc"
@@ -285,12 +353,11 @@ int main(int argc,char **argv){
  if(argc>1 && strcmp(argv[1],"--snow-receiver")==0){
    argv[1]=argv[0];
    meter_start();
-   fprintf(stderr,"SnowAir 0.7.3: integrated receiver, pid %d, IPv4 only %s, manual port %s, channels %s\n",
+   fprintf(stderr,"SnowAir 0.7.4: integrated receiver, pid %d, IPv4 only %s, manual port %s, channels %s\n",
      (int)getpid(),getenv("SNOW_IPV4")?"yes":"no",getenv("SNOW_MANUAL")?"yes":"no",
      getenv("SNOW_CHANNELS")?getenv("SNOW_CHANNELS"):"both");
    return run_receiver(argc-1,argv+1);
  }
- signal(SIGPIPE,SIG_IGN);
  NSAutoreleasePool *pool=[[NSAutoreleasePool alloc] init];
  [NSApplication sharedApplication];
  Controller *delegate=[[Controller alloc] init];

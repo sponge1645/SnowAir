@@ -277,55 +277,36 @@ int main(int argc,char **argv){return argc==2 ? test_meter() : run_receiver(argc
         finally:
             if proc.poll() is None: proc.kill();proc.wait()
         ssdp_free()
-    for mode,udp_port in [('scream',4010),('vban',6980)]:
-        proc=worker(mode)
-        try:
-            assert b'ready UDP' in first_line(proc)
-            with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sender:
-                def push(data):
-                    sender.sendto(data,('127.0.0.1',udp_port))
-                push(b'junk')
-                if mode=='scream':
-                    push(bytes([1,24,2,3,0])+b'\xff\x01\x02\x00\x03\x04'*192)
-                    expected=b'\x01\x02\x03\x04'*192
-                else:
-                    for seq in (0xffffffff,0,0,2):
-                        push(struct.pack('<4s4B16sI',b'VBAN',16,127,1,1,b'Stream1',seq)+pcm[:512])
-                    expected=pcm[:512]*2+bytes(512)+pcm[:512]
-                assert select.select([proc.stdout],[],[],3)[0]
-                data=bytearray()
-                while len(data)<len(expected):
-                    assert select.select([proc.stdout],[],[],2)[0]
-                    chunk=os.read(proc.stdout.fileno(),4096)
-                    assert chunk
-                    data.extend(chunk)
-                assert data==expected
-                print(mode,'UDP PCM OK')
-        finally:
-            proc.terminate()
-            proc.wait(timeout=3)
-    # Reset a partially filled live queue without exiting or changing ports.
-    env=dict(os.environ,SNOW_CHANNELS='vban',SNOW_RESET_PIPE='1',SNOW_BUFFER='30')
-    proc=subprocess.Popen([tmp+'/test'],stdin=subprocess.PIPE,stdout=subprocess.PIPE,
-                          stderr=subprocess.PIPE,bufsize=0,env=env)
+    # Keep the shared AirPlay/DLNA worker open during both UDP tests.
+    shared=worker('both')
     try:
-        assert b'ready UDP' in first_line(proc)
-        with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sender:
-            def send_live(i,value):
-                data=struct.pack('<4s4B16sI',b'VBAN',3,239,1,1,b'Test',i)
-                sender.sendto(data+bytes([value])*960,('127.0.0.1',6980))
-            send_live(0,1)
-            assert b'target=30 ms' in first_line(proc)
-            proc.stdin.write(b'R')
-            while b'stopped' not in first_line(proc): pass
-            for i in range(8): send_live(i,2)
-            assert select.select([proc.stdout],[],[],2)[0]
-            data=os.read(proc.stdout.fileno(),384)
-            assert data==bytes([2])*384
-            print('Live reset and 2 ms output blocks OK')
+        assert b'UPnP ready' in first_line(shared)
+        assert b'Shairport entry' in first_line(shared)
+        for mode,udp_port in [('scream',4010),('vban',6980)]:
+            proc=worker(mode)
+            try:
+                assert b'ready UDP' in first_line(proc)
+                with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sender:
+                    def push(data):
+                        sender.sendto(data,('127.0.0.1',udp_port))
+                    push(b'junk')
+                    if mode=='scream':
+                        push(bytes([1,24,2,3,0])+b'\xff\x01\x02\x00\x03\x04'*192)
+                        expected=b'\x01\x02\x03\x04'*192
+                    else:
+                        for seq in (0xffffffff,0,0,2):
+                            push(struct.pack('<4s4B16sI',b'VBAN',16,127,1,1,b'Stream1',seq)+pcm[:512])
+                        expected=pcm[:512]*2+bytes(512)+pcm[:512]
+                    assert select.select([proc.stdout],[],[],3)[0]
+                    assert os.read(proc.stdout.fileno(),4096)==expected
+                    print(mode,'UDP PCM OK')
+            finally:
+                proc.terminate()
+                proc.wait(timeout=3)
+        assert shared.poll() is None
     finally:
-        proc.terminate()
-        proc.wait(timeout=3)
+        shared.stdin.close()
+        shared.wait(timeout=3)
     proc=worker('dlna',tone=True)
     proc.stdin.close()
     assert proc.wait(timeout=3)==0 and proc.stderr.read()==b'Shairport entry\n'

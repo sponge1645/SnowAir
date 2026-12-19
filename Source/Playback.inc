@@ -8,19 +8,15 @@ typedef struct {
   PcmBlock *blocks;
   Stream *stream;
   int count, capacity, head, done, broken, queued_bytes;
-  int threshold, block_frames, target, observations;
-  double phase, ppm, error, reference;
-  int previous[2], primed;
   unsigned underruns;
 } Playback;
 
 static int meter_kind=SnowHTTP;
 static const char *pcm_source = "UPnP";
-#include "Live.inc"
 static int device_empty(Stream *s) {
 #ifdef __APPLE__
   pthread_mutex_lock(&s->qlock);
-  int empty = s->live ? (s->started && s->hal->dry && !s->hal->count) : s->available == 4;
+  int empty = s->available == 4;
   pthread_mutex_unlock(&s->qlock);
   return empty;
 #else
@@ -53,15 +49,15 @@ static void *feed_device(void *ctx) {
       pthread_mutex_unlock(&p->mutex);
       break;
     }
-    if (!count || (waiting && !done && count < p->threshold)) {
+    if (!count || (waiting && !done && count < p->capacity)) {
       if (!waiting && !count && device_empty(s)) {
         waiting = 1;
         if (!resumed)
           p->underruns++;
-        meter_fill(meter_kind,s->rate,0,p->target,p->underruns);
+        meter_fill(meter_kind,s->rate,0,p->capacity,p->underruns);
         pthread_mutex_unlock(&p->mutex);
 #ifdef __APPLE__
-        if (!s->live && s->started && AudioQueuePause(s->queue) == noErr)
+        if (s->started && AudioQueuePause(s->queue) == noErr)
           s->started = 0;
 #endif
         fprintf(stderr, "SnowAir: %s buffering, underruns=%u\n", pcm_source,
@@ -82,7 +78,6 @@ static void *feed_device(void *ctx) {
     int prefill = (int)((int64_t)p->queued_bytes * 250 / s->rate);
     p->queued_bytes -= block.bytes;
     p->count--;
-    if(s->live) meter_fill(meter_kind,s->rate,p->queued_bytes,p->target,p->underruns);
     pthread_cond_signal(&p->changed);
     pthread_mutex_unlock(&p->mutex);
     if (waiting) {
@@ -98,37 +93,14 @@ static void *feed_device(void *ctx) {
       val = (int16_t)(val * scale / 10000);
       memcpy(block.data + i, &val, 2);
     }
-
+    meter_audio(meter_kind,block.data,block.bytes/4,16,s->rate,1,
+                prefill,p->capacity*1024000LL/s->rate,p->underruns);
     if (!output(s, block.data, block.bytes)) {
       pthread_mutex_lock(&p->mutex);
       p->broken = 1;
       pthread_cond_signal(&p->changed);
       pthread_mutex_unlock(&p->mutex);
       break;
-    }
-    meter_audio(meter_kind,block.data,block.bytes/4,16,s->rate,1,
-                s->live ? -1 : prefill,p->target,p->underruns);
-    if(s->live && meter_fd>=0) {
-#ifdef __APPLE__
-      pthread_mutex_lock(&s->qlock);
-      int occupied=s->hal->count;
-      uint64_t taken=s->hal->taken;
-      unsigned shortages=s->hal->shortages;
-      pthread_mutex_unlock(&s->qlock);
-#else
-      int occupied=0;
-      uint64_t taken=0;
-      unsigned shortages=0;
-#endif
-      pthread_mutex_lock(&p->mutex);
-      double ppm=p->ppm;
-      pthread_mutex_unlock(&p->mutex);
-      pthread_mutex_lock(&meter_lock);
-      meters[meter_kind].aq=occupied*1000/s->rate;
-      meters[meter_kind].taken=taken;
-      meters[meter_kind].shortages=shortages;
-      meters[meter_kind].ppm=ppm;
-      pthread_mutex_unlock(&meter_lock);
     }
     pthread_mutex_lock(&lock);
     if (generation == s->ticket) {
@@ -148,18 +120,7 @@ static int open_output(Stream *s) {
     return 0;
   p->stream = s;
   int ms = snow_buffer_ms();
-  p->block_frames=s->live ? s->rate/(ms<=50 ? 500 : 250) : 1024;
-  int unit=p->block_frames*1000;
-  p->threshold=(ms*s->rate+unit-1)/unit;
-  p->target=p->threshold*unit/s->rate;
-  // A few spare slots absorb normal scheduling bursts once playback begins.
-  int spare=s->live ? (40*s->rate+unit-1)/unit : 0;
-  p->capacity=p->threshold+spare;
-  if(s->live) {
-    pthread_mutex_lock(&meter_lock);
-    meters[meter_kind].capacityMs=p->capacity*unit/s->rate;
-    pthread_mutex_unlock(&meter_lock);
-  }
+  p->capacity = (int)(((int64_t)ms * s->rate + 1023999) / 1024000);
   p->blocks = calloc(p->capacity, sizeof(PcmBlock));
   if (!p->blocks) {
     free(p);
@@ -188,14 +149,6 @@ static int submit(Stream *s) {
     return 1;
   Playback *p = s->fifo;
   pthread_mutex_lock(&p->mutex);
-  if(s->live && p->count==p->capacity) {
-    p->queued_bytes-=p->blocks[p->head].bytes;
-    p->head=(p->head+1)%p->capacity;
-    p->count--;
-    pthread_mutex_lock(&meter_lock);
-    meters[meter_kind].pcmDrops++;
-    pthread_mutex_unlock(&meter_lock);
-  }
   while (p->count == p->capacity && !p->broken && !cancelled(s)) {
     // A stopped or paused renderer must be able to cancel a full queue.
     pthread_mutex_unlock(&p->mutex);
@@ -210,9 +163,8 @@ static int submit(Stream *s) {
   memcpy(block->data, s->pcm, n);
   block->bytes = n;
   p->queued_bytes += n;
-  meter_fill(meter_kind,s->rate,p->queued_bytes,p->target,p->underruns);
+  meter_fill(meter_kind,s->rate,p->queued_bytes,p->capacity,p->underruns);
   p->count++;
-  if(s->live) live_clock(p);
   pthread_cond_signal(&p->changed);
   pthread_mutex_unlock(&p->mutex);
   s->used = 0;
@@ -228,12 +180,7 @@ static int finish_output(Stream *s) {
     pthread_cond_signal(&p->changed);
     pthread_mutex_unlock(&p->mutex);
     pthread_join(p->thread, NULL);
-    meter_fill(meter_kind,s->rate,0,p->target,p->underruns);
-    if(s->live) {
-      pthread_mutex_lock(&meter_lock);
-      meters[meter_kind].aq=0;
-      pthread_mutex_unlock(&meter_lock);
-    }
+    meter_fill(meter_kind,s->rate,0,p->capacity,p->underruns);
     ok = !p->broken;
     fprintf(stderr, "SnowAir: %s summary underruns=%u\n", !strcmp(pcm_source,"UPnP") ? "DLNA" : pcm_source, p->underruns);
     pthread_cond_destroy(&p->changed);

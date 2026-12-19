@@ -18,7 +18,6 @@ static void caption(NSString *s,int x,int y,NSColor *color,int size) {
  [s drawAtPoint:NSMakePoint(x,y) withAttributes:style];
 }
 @implementation Monitor
-- (BOOL)isOpaque {return YES;}
 - (BOOL)isFlipped {return YES;}
 - (void)reset:(BOOL)enabled {
  running=enabled;
@@ -47,7 +46,7 @@ static void caption(NSString *s,int x,int y,NSColor *color,int size) {
  NSColor *white=[NSColor whiteColor],*gray=tint(.66,.74,.79),*green=tint(.33,.91,.60);
  NSColor *blue=tint(.35,.78,1),*gold=tint(1,.74,.32),*red=tint(1,.35,.26);
  [tint(.09,.13,.16) setFill];
- NSRectFill([self bounds]);
+ [[NSBezierPath bezierPathWithRoundedRect:[self bounds] xRadius:9 yRadius:9] fill];
  BOOL audio=m.pcm && m.time-m.pcm<.25;
  BOOL rx=m.rx && m.time-m.rx<.5;
  NSString *names[]={@"Монитор приёмника",@"AirPlay · RTP",@"DLNA · HTTP",@"Scream · UDP 4010",@"VBAN · UDP 6980"};
@@ -72,8 +71,8 @@ static void caption(NSString *s,int x,int y,NSColor *color,int size) {
  NSColor *colors[]={blue,green,gold};
  double scale[]={.1,100,100};
  for(int j=0;j<600;j++) for(int k=0;k<3;k++) scale[k]=fmax(scale[k],history[j][k]);
- NSString *values[]={F(@"%.2f Мбит/с",speed),F(@"%d / %d мс",m.kind==SnowAirPlay && !audio?0:m.queue,m.capacityMs?m.capacityMs:m.target),F(@"%.1f %%",m.cpu)};
- NSString *labels[]={@"Входящий поток",m.capacityMs?@"PCM / ёмкость":@"PCM / цель",@"ЦП приёмника"};
+ NSString *values[]={F(@"%.2f Мбит/с",speed),F(@"%d / %d мс",m.kind==SnowAirPlay && !audio?0:m.queue,m.target),F(@"%.1f %%",m.cpu)};
+ NSString *labels[]={@"Входящий поток",@"Буфер PCM",@"ЦП приёмника"};
  for(int k=0;k<3;k++){
    int y=140+48*k;
    caption(labels[k],14,y,gray,11);
@@ -98,12 +97,8 @@ static void caption(NSString *s,int x,int y,NSColor *color,int size) {
  if(m.kind==SnowScream) loss=@"Scream   •   Номеров пакетов нет, потери неизвестны";
  if(m.kind==SnowVBAN) loss=F(@"Пропуски %llu   •   Поздние или дубли %llu",m.missing,m.late);
  caption(loss,14,345,white,12);
- caption(m.kind>=SnowScream?F(@"Вход %d бит × %d кан.    •    Старт %d мс    •    Отклонено %llu",m.input,m.channels,m.target,m.bad):@"Уровень измеряется перед CoreAudio",14,367,gray,11);
- if(m.kind>=SnowScream) {
-   caption(F(@"UDP  %u пак.   •   ожидание %.1f мс   •   пик %.1f мс",m.udpDepth,m.udpAge,m.udpPeak),14,387,blue,11);
-   caption(F(@"AudioUnit ≈ %u мс   •   коррекция %+.0f ppm   •   сбросов %u",m.aq,m.ppm,m.resets),14,404,fabs(m.ppm)>=990?gold:green,11);
-   caption(F(@"Сброс UDP %u / PCM %u   •   AU взял %llu кадр.   •   Нехватка %u",m.udpDrops,m.pcmDrops,m.taken,m.shortages),14,421,m.udpDrops||m.pcmDrops?gold:gray,11);
- } else caption(@"ЦП приёмника 100 % = одно ядро    •    Буфер без очереди ЦАП",14,388,gray,11);
+ caption(m.kind>=SnowScream?F(@"Вход %d бит × %d кан.    •    Отклонено пакетов %llu",m.input,m.channels,m.bad):@"Уровень измеряется перед CoreAudio",14,367,gray,11);
+ caption(@"ЦП приёмника 100 % = одно ядро    •    Буфер без очереди ЦАП",14,388,gray,11);
  #undef F
 }
 @end

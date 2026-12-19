@@ -41,10 +41,6 @@
 }
 - (void)update:(id)sender {
  if(sender==mode) [bufferSize setIntValue:snow_preset((int)[mode indexOfSelectedItem])];
- if(sender==bufferSize) [bufferSize setIntValue:(([bufferSize intValue]+5)/10)*10];
- BOOL live=[[self channels] isEqual:@"scream"] || [[self channels] isEqual:@"vban"];
- [delay setEnabled:!live && ![[self channels] isEqual:@"dlna"]];
- if(!live && [bufferSize intValue]<100) [bufferSize setIntValue:100];
  [bufferText setStringValue:[NSString stringWithFormat:@"%d мс",[bufferSize intValue]]];
  [port setEnabled:![automatic state]];
  [volumeText setStringValue:[NSString stringWithFormat:@"%d %%",[volume intValue]]];
@@ -55,23 +51,12 @@
  [s setMinValue:lo];[s setMaxValue:hi];[s setContinuous:YES];[s setTarget:self];[s setAction:@selector(update:)];
  return s;
 }
-- (void)clearLive:(id)sender {
- if(commands && [task isRunning]) {
-   int fd=[[commands fileHandleForWriting] fileDescriptor];
-   if(write(fd,"R",1)!=1) NSBeep();
- }
-}
 - (void)settings:(id)sender {
  if(!panel){
-   panel=[[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,955,475) styleMask:NSTitledWindowMask|NSClosableWindowMask backing:NSBackingStoreBuffered defer:NO];
+   panel=[[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,955,440) styleMask:NSTitledWindowMask|NSClosableWindowMask backing:NSBackingStoreBuffered defer:NO];
    [panel setReleasedWhenClosed:NO];[panel setTitle:@"SnowAir — Настройки"];[panel center];
    if(!monitor) monitor=[[Monitor alloc] initWithFrame:NSMakeRect(490,15,450,410)];
-   [monitor setFrameSize:NSMakeSize(450,445)];
    [[panel contentView] addSubview:monitor];
-   purge=[self control:[NSButton class] x:155 y:399 w:230];
-   [purge setTitle:@"Сбросить буфер UDP"];
-   [purge setTarget:self];[purge setAction:@selector(clearLive:)];
-   [purge setBezelStyle:NSRoundedBezelStyle];
    NSArray *names=[NSArray arrayWithObjects:@"Имя приёмника",@"Порт AirPlay",@"Аудиовыход",@"Громкость",@"Задержка",@"Режим звука",@"Буфер",nil];
    for(int i=0;i<7;i++) [self label:[names objectAtIndex:i] x:10 y:356-40*i w:145];
    alias=[self control:[NSTextField class] x:166 y:360 w:300];
@@ -88,11 +73,11 @@
    [delay setNumberOfTickMarks:41];[delay setAllowsTickMarkValuesOnly:YES];
    mode=[self control:[NSPopUpButton class] x:163 y:160 w:306];
    [mode setToolTip:@"Режим задаёт начальный размер буфера и качество преобразования AirPlay. Буфер можно изменить отдельно."];
-   [mode addItemsWithTitles:[NSArray arrayWithObjects:@"Быстрый",@"Баланс",@"Качество",@"Стабильный",@"Минимальная задержка · UDP",nil]];
+   [mode addItemsWithTitles:[NSArray arrayWithObjects:@"Быстрый",@"Баланс",@"Качество",@"Стабильный",nil]];
    [mode setTarget:self];[mode setAction:@selector(update:)];
-   bufferSize=[self slider:120 low:10 high:3000];bufferText=[self label:@"" x:381 y:116 w:93];
-   [bufferSize setNumberOfTickMarks:0];
-   [bufferSize setToolTip:@"VBAN и Scream от 10 мс. AirPlay и DLNA от 100 мс. В AirPlay запас свыше 550 мс увеличивает задержку."];
+   bufferSize=[self slider:120 low:100 high:3000];bufferText=[self label:@"" x:381 y:116 w:93];
+   [bufferSize setNumberOfTickMarks:59];[bufferSize setAllowsTickMarkValuesOnly:YES];
+   [bufferSize setToolTip:@"Общий запас для AirPlay и DLNA. В AirPlay всё свыше 550 мс увеличивает задержку."];
    ipv4=[self control:[NSButton class] x:166 y:89 w:280];
    [ipv4 setButtonType:NSSwitchButton];[ipv4 setTitle:@"Только IPv4"];
    [ipv4 setToolTip:@"Отключает IPv6 для AirPlay. Для UPnP всегда используется IPv4."];
@@ -103,20 +88,15 @@
    [[self action:@"Применить" x:338 w:135 sel:@selector(apply:)] setKeyEquivalent:@"\r"];
  }
  NSDictionary *d=[self saved];
- [purge setEnabled:commands!=nil];
  [alias setStringValue:[d objectForKey:@"name"]];[[alias cell] setPlaceholderString:ComputerName()];
  [port setIntValue:[[d objectForKey:@"port"] intValue]];
  [ipv4 setState:[[d objectForKey:@"ipv4"] boolValue]];
  [automatic setState:[[d objectForKey:@"auto"] boolValue]];
  [volume setIntValue:[[d objectForKey:@"volume"] intValue]];
  [delay setIntValue:[[d objectForKey:@"delay"] intValue]];
- BOOL live=[[self channels] isEqual:@"scream"] || [[self channels] isEqual:@"vban"];
- [mode setAutoenablesItems:NO];
- [[mode itemAtIndex:4] setEnabled:live];
- int profile=[[d objectForKey:@"mode"] intValue];
- [mode selectItemAtIndex:(!live && profile==4)?0:profile];
+ [mode selectItemAtIndex:[[d objectForKey:@"mode"] intValue]];
  int ms=[[d objectForKey:@"bufferMs"] intValue];
- [bufferSize setIntValue:ms>=10 && ms<=3000 ? ms : snow_preset((int)[mode indexOfSelectedItem])];
+ [bufferSize setIntValue:ms>=100 && ms<=3000 ? ms : snow_preset((int)[mode indexOfSelectedItem])];
  [output removeAllItems];[output addItemWithTitle:@"Системный выход"];[[output lastItem] setRepresentedObject:@""];
  for(NSArray *pair in [self outputs]){
    NSMenuItem *m=[[[NSMenuItem alloc] initWithTitle:[pair objectAtIndex:0] action:NULL keyEquivalent:@""] autorelease];
@@ -155,7 +135,7 @@
    CFRelease(ident);
    [prefs setObject:uid forKey:@"RendererUUID"];
  }
- [env setObject:[self channels] forKey:@"SNOW_CHANNELS"];
+ [env setObject:[[self workerModes] objectAtIndex:0] forKey:@"SNOW_CHANNELS"];
  [env setObject:uid forKey:@"SNOW_UPNP_UUID"];
  [env setObject:[name stringByAppendingString:@" · UPnP / DLNA"] forKey:@"SNOW_UPNP_NAME"];
  [env removeObjectForKey:@"SNOW_IPV4"];
@@ -168,7 +148,7 @@
  [env setObject:[[d objectForKey:@"delay"] description] forKey:@"SNOW_DELAY"];
  [env setObject:[[d objectForKey:@"mode"] description] forKey:@"SNOW_PROFILE"];
  int ms=[[d objectForKey:@"bufferMs"] intValue];
- if(ms<10||ms>3000) ms=snow_preset([[d objectForKey:@"mode"] intValue]);
+ if(ms<100||ms>3000) ms=snow_preset([[d objectForKey:@"mode"] intValue]);
  [env setObject:[NSString stringWithFormat:@"%d",isTest ? 150 : ms] forKey:@"SNOW_BUFFER"];
  [t setEnvironment:env];
  [t setArguments:[NSArray arrayWithObjects:@"--snow-receiver",@"-a",[name stringByAppendingString:@" · AirPlay"],@"-p",[[d objectForKey:@"port"] description],@"-v",nil]];
@@ -185,6 +165,6 @@
  NSDictionary *d=[self values];if(!d)return;
  [[NSUserDefaults standardUserDefaults] setObject:d forKey:@"SnowSettings"];
  [[NSUserDefaults standardUserDefaults] synchronize];[panel orderOut:nil];
- restart=task!=nil;
+ restart=workers!=nil;
  [self toggle:nil];
 }

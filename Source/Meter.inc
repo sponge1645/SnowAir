@@ -69,7 +69,7 @@ void meter_audio(int kind,const void *data,int frames,int bits,int rate,
   m->pcm=meter_now();
   m->rate=rate;
   m->bits=bits;
-  if(queued>=0) m->queue=queued;
+  m->queue=queued;
   m->target=target;
   m->gaps=gaps;
   m->rails+=rails;
@@ -141,14 +141,14 @@ void meter_start(void) {
   if(!pthread_create(&thread,NULL,meter_report,NULL)) pthread_detach(thread);
 }
 
-static void meter_fill(int kind,int rate,int bytes,int target,unsigned gaps) {
+static void meter_fill(int kind,int rate,int bytes,int blocks,unsigned gaps) {
   if (meter_fd<0) return;
   pthread_mutex_lock(&meter_lock);
   SnowMeter *m=&meters[kind];
   m->rate=rate;
   m->bits=16;
   m->queue=bytes*250LL/rate;
-  m->target=target;
+  m->target=blocks*1024000LL/rate;
   m->gaps=gaps;
   pthread_mutex_unlock(&meter_lock);
 }

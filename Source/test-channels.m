@@ -21,20 +21,23 @@ int snow_receiver_main(int argc, char **argv) { abort(); }
 }
 - (void)toggle:(id)sender { abort(); } // Selecting while stopped must stay stopped.
 - (void)checkSelection:(NSString *)expected {
-  assert([[self channels] isEqualToString:expected]);
-  assert([channel isHidden] == (![expected isEqual:@"both"] && ![expected isEqual:@"airplay"]));
-  assert([renderer isHidden] == [expected isEqualToString:@"airplay"]);
-  NSInteger checks = 0;
-  for (NSMenuItem *choice in [channelMenu itemArray]) {
-    if ([choice state] == NSOnState) {
-      assert([[choice representedObject] isEqual:expected]);
-      checks++;
-    }
+  NSArray *keys=[expected componentsSeparatedByString:@","];
+  assert([[self channels] isEqual:keys]);
+  assert([channel isHidden] == ![keys containsObject:@"airplay"]);
+  assert([renderer isHidden] == ![keys containsObject:@"dlna"]);
+  for(NSMenuItem *choice in [channelMenu itemArray]){
+    BOOL on=[keys containsObject:[choice representedObject]];
+    assert(([choice state]==NSOnState)==on);
+    assert([choice isEnabled]==(!on || [keys count]>1));
   }
-  assert(checks == 1);
-  NSTask *worker = [[[NSTask alloc] init] autorelease];
-  [self prepare:worker values:[self saved] test:NO];
-  assert([[[worker environment] objectForKey:@"SNOW_CHANNELS"] isEqual:expected]);
+  NSMutableArray *expanded=[NSMutableArray array];
+  for(NSString *key in [self workerModes]){
+    if([key isEqual:@"both"]){
+      [expanded addObject:@"airplay"];
+      [expanded addObject:@"dlna"];
+    } else [expanded addObject:key];
+  }
+  assert([keys isEqual:expanded]);
 }
 - (void)exercise:(NSString *)expected select:(NSInteger)index {
   NSMenu *menu = [[[NSMenu alloc] initWithTitle:@"SnowAir"] autorelease];
@@ -49,14 +52,6 @@ int snow_receiver_main(int argc, char **argv) { abort(); }
   }
   [panel orderOut:nil];
   assert([bufferSize intValue] == 350);
-  if([expected isEqual:@"scream"] || [expected isEqual:@"vban"]) {
-    [mode selectItemAtIndex:4];
-    [self update:mode];
-    assert([bufferSize intValue]==30);
-    [bufferSize setIntValue:10];
-    [self update:bufferSize];
-    assert([bufferSize intValue]==10);
-  }
   [mode selectItemAtIndex:3];
   [self update:mode];
   assert([bufferSize intValue] == 1500);
@@ -82,16 +77,16 @@ int snow_receiver_main(int argc, char **argv) { abort(); }
   simulated = LoginApproval;
   [self menuNeedsUpdate:menu];
   assert([loginItem state] == NSMixedState);
-  assert([channelMenu numberOfItems] == 5);
+  assert([channelMenu numberOfItems] == 4);
   [self checkSelection:expected];
   [channelMenu performActionForItemAtIndex:index];
-  [self checkSelection:[[channelMenu itemAtIndex:index] representedObject]];
+  [self checkSelection:[[[NSProcessInfo processInfo] arguments] lastObject]];
 }
 @end
 int main(int argc, char **argv) {
   NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
   [NSApplication sharedApplication];
-  assert(argc == 3);
+  assert(argc == 4);
   MenuTest *test = [[MenuTest alloc] init];
   [test exercise:[NSString stringWithUTF8String:argv[1]] select:atoi(argv[2])];
   [test release];
