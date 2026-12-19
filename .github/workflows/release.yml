@@ -75,8 +75,8 @@ jobs:
 
           Snow Leopard (Intel i386/x86_64) — **$file**. Legacy unsigned build. Use only on a trusted LAN. No password.
 
-          VBAN and Scream now use a prefilled output AudioUnit with device-sized render requests. Tested with synthetic buffers. USB DAC playback remains unverified.
+          VBAN and Scream clock correction now accounts for actual AudioUnit buffering. Extra burst capacity does not raise the startup threshold. USB DAC playback remains unverified.
 
-          Изменён вывод VBAN и Scream при движущихся шкалах и отсутствии звука. В настройках «AU взял» показывает число кадров, забранных CoreAudio. Перед проверкой уменьшите громкость.
+          Исправлен расчёт коррекции скорости VBAN и Scream. Монитор показывает ёмкость очереди и порог старта отдельно. Обновлена отрисовка графиков. Включены изменения AudioUnit из 0.7.2.
 
           Для macOS 15 и новее выбирайте **$modern**. Закройте старую версию, перенесите приложение в Программы, запустите через Finder и разрешите локальную сеть для SnowAir Sequoia. Настройки отдельные. Для Snow Leopard используйте **$file**."

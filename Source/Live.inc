@@ -105,9 +105,29 @@ static int take_live(LiveInbox *q,LivePacket *pkt,int reset) {
 // Smoothed FIFO feedback. Positive correction consumes input more quickly.
 // Carry fractional phase across datagrams so clock matching never cuts a block.
 static void live_clock(Playback *p) {
-  int delta=p->count-p->threshold+4;
-  if (++p->observations < 2*p->stream->rate/p->block_frames) return;
-  p->error+=((double)delta-p->error)*p->block_frames/p->stream->rate;
-  double adjustment=fmax(-1000,fmin(1000,p->error*180));
-  p->ppm+=(adjustment-p->ppm)*0.01;
+  // Measure total queued audio. A fixed four-block offset mistook normal
+  // device buffering for drift, especially when the device slice changed.
+  double ms=1000.0*p->block_frames/p->stream->rate;
+  double queued=p->count*ms, ceiling=(p->threshold+2)*ms;
+#ifdef __APPLE__
+  Stream *s=p->stream;
+  pthread_mutex_lock(&s->qlock);
+  queued+=1000.0*s->hal->count/s->rate;
+  ceiling=fmax(ceiling,1000.0*s->hal->limit/s->rate+ms);
+  int running=s->hal->taken!=0;
+  pthread_mutex_unlock(&s->qlock);
+  if(!running) return;
+#endif
+  int window=p->stream->rate/p->block_frames;
+  if(p->observations<2*window) {
+    if(++p->observations>window) p->reference+=queued/window;
+    if(p->observations==2*window)
+      p->reference=fmax(ms*2,fmin(p->reference,ceiling));
+    return;
+  }
+  p->error+=(queued-p->reference-p->error)*ms/1000;
+  // Ignore sub-millisecond jitter, then adjust gradually in both directions.
+  double drift=copysign(fmax(0,fabs(p->error)-1),p->error);
+  double adjustment=fmax(-1000,fmin(1000,drift*50));
+  p->ppm+=(adjustment-p->ppm)*ms/500;
 }

@@ -9,7 +9,7 @@ typedef struct {
   double udpAge, udpPeak, ppm;
   unsigned udpDepth, udpDrops, pcmDrops, aq, resets;
   uint64_t taken;
-  unsigned shortages;
+  unsigned shortages,capacityMs;
   char peer[48];
 } SnowMeter;
 enum { SnowAirPlay=1, SnowHTTP, SnowScream, SnowVBAN };

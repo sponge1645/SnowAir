@@ -69,7 +69,7 @@ void meter_audio(int kind,const void *data,int frames,int bits,int rate,
   m->pcm=meter_now();
   m->rate=rate;
   m->bits=bits;
-  m->queue=queued;
+  if(queued>=0) m->queue=queued;
   m->target=target;
   m->gaps=gaps;
   m->rails+=rails;

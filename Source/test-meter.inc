@@ -32,6 +32,12 @@ static int test_meter(void) {
   assert(p.count==21 && p.queued_bytes==21*384 && meters[SnowVBAN].pcmDrops==1979);
   assert(p.blocks[p.head].data[0]==(unsigned char)1979);
   assert(p.ppm>0 && p.ppm<=1000);
+  // A stable level at the startup threshold must not force a correction.
+  p.observations=0;
+  p.ppm=p.error=p.reference=0;
+  p.count=p.threshold;
+  for(int i=0;i<4000;i++) live_clock(&p);
+  assert(fabs(p.ppm)<0.01);
   p.count=1;
   for(int i=0;i<4000;i++) live_clock(&p);
   assert(p.ppm<0 && p.ppm>=-1000);

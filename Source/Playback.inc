@@ -9,7 +9,7 @@ typedef struct {
   Stream *stream;
   int count, capacity, head, done, broken, queued_bytes;
   int threshold, block_frames, target, observations;
-  double phase, ppm, error;
+  double phase, ppm, error, reference;
   int previous[2], primed;
   unsigned underruns;
 } Playback;
@@ -98,8 +98,7 @@ static void *feed_device(void *ctx) {
       val = (int16_t)(val * scale / 10000);
       memcpy(block.data + i, &val, 2);
     }
-    meter_audio(meter_kind,block.data,block.bytes/4,16,s->rate,1,
-                prefill,p->target,p->underruns);
+
     if (!output(s, block.data, block.bytes)) {
       pthread_mutex_lock(&p->mutex);
       p->broken = 1;
@@ -107,6 +106,8 @@ static void *feed_device(void *ctx) {
       pthread_mutex_unlock(&p->mutex);
       break;
     }
+    meter_audio(meter_kind,block.data,block.bytes/4,16,s->rate,1,
+                s->live ? -1 : prefill,p->target,p->underruns);
     if(s->live && meter_fd>=0) {
 #ifdef __APPLE__
       pthread_mutex_lock(&s->qlock);
@@ -152,7 +153,13 @@ static int open_output(Stream *s) {
   p->threshold=(ms*s->rate+unit-1)/unit;
   p->target=p->threshold*unit/s->rate;
   // A few spare slots absorb normal scheduling bursts once playback begins.
-  p->capacity=p->threshold+(s->live ? 6 : 0);
+  int spare=s->live ? (40*s->rate+unit-1)/unit : 0;
+  p->capacity=p->threshold+spare;
+  if(s->live) {
+    pthread_mutex_lock(&meter_lock);
+    meters[meter_kind].capacityMs=p->capacity*unit/s->rate;
+    pthread_mutex_unlock(&meter_lock);
+  }
   p->blocks = calloc(p->capacity, sizeof(PcmBlock));
   if (!p->blocks) {
     free(p);
