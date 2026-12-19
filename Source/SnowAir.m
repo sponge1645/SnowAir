@@ -38,14 +38,14 @@ static NSString *ComputerName(void) {
 @implementation Controller
 - (NSString *)channels {
  NSString *value=[[NSUserDefaults standardUserDefaults] stringForKey:@"SnowChannels"];
- if([value isEqualToString:@"airplay"] || [value isEqualToString:@"dlna"]) return value;
+ if([value isEqual:@"scream"] || [value isEqual:@"vban"] || [value isEqualToString:@"airplay"] || [value isEqualToString:@"dlna"]) return value;
  return @"both";
 }
 - (void)refreshChannels {
  NSString *selected=[self channels];
  for(NSMenuItem *choice in [channelMenu itemArray])
    [choice setState:[[choice representedObject] isEqual:selected] ? NSOnState : NSOffState];
- [channel setHidden:[selected isEqualToString:@"dlna"]];
+ [channel setHidden:!([selected isEqual:@"both"] || [selected isEqual:@"airplay"])];
  [renderer setHidden:[selected isEqualToString:@"airplay"]];
 }
 - (void)selectChannels:(NSMenuItem *)sender {
@@ -67,8 +67,8 @@ static NSString *ComputerName(void) {
  channelMenu=[[[NSMenu alloc] initWithTitle:@"Каналы"] autorelease];
  [channelMenu setAutoenablesItems:NO];
  [parent setSubmenu:channelMenu];
- NSArray *labels=[NSArray arrayWithObjects:@"Оба канала",@"Только AirPlay",@"Только UPnP / DLNA",nil];
- NSArray *keys=[NSArray arrayWithObjects:@"both",@"airplay",@"dlna",nil];
+ NSArray *labels=[NSArray arrayWithObjects:@"AirPlay + UPnP / DLNA",@"Только AirPlay",@"Только UPnP / DLNA",@"Только Scream",@"Только VBAN",nil];
+ NSArray *keys=[NSArray arrayWithObjects:@"both",@"airplay",@"dlna",@"scream",@"vban",nil];
  for(NSUInteger i=0;i<[labels count];i++){
    NSMenuItem *choice=[channelMenu addItemWithTitle:[labels objectAtIndex:i] action:@selector(selectChannels:) keyEquivalent:@""];
    [choice setRepresentedObject:[keys objectAtIndex:i]];
@@ -166,7 +166,8 @@ static NSString *ComputerName(void) {
 }
 - (void)menuNeedsUpdate:(NSMenu *)menu {
  [self refreshLogin];
- if(![task isRunning]) { [channel setTitle:@"AirPlay · остановлен"]; [renderer setTitle:@"UPnP / DLNA · остановлен"]; return; }
+ NSString *label=[[self channels] isEqual:@"scream"] ? @"Scream · UDP 4010" : [[self channels] isEqual:@"vban"] ? @"VBAN · UDP 6980" : @"UPnP / DLNA";
+ if(![task isRunning]) { [channel setTitle:@"AirPlay · остановлен"]; [renderer setTitle:[label stringByAppendingString:@" · остановлен"]]; return; }
  NSFileHandle *file=[NSFileHandle fileHandleForReadingAtPath:logPath];
  unsigned long long size=[file seekToEndOfFile];
  [file seekToFileOffset:size>32768 ? size-32768 : 0];
@@ -176,7 +177,7 @@ static NSString *ComputerName(void) {
  NSString *state=@"Ожидание";
  NSString *upnp=@"Ожидание";
  for(NSString *line in [log componentsSeparatedByString:@"\n"]){
-   if([line rangeOfString:@"SnowAir: UPnP "].location!=NSNotFound){
+   if([line rangeOfString:@"SnowAir: UPnP "].location!=NSNotFound || [line rangeOfString:@"SnowAir: Scream "].location!=NSNotFound || [line rangeOfString:@"SnowAir: VBAN "].location!=NSNotFound){
      if([line rangeOfString:@"unavailable"].location!=NSNotFound) upnp=@"Недоступен";
      if([line rangeOfString:@"connecting"].location!=NSNotFound) upnp=@"Подключение…";
      if([line rangeOfString:@"buffering"].location!=NSNotFound) upnp=@"Заполнение буфера…";
@@ -197,7 +198,7 @@ static NSString *ComputerName(void) {
  int activePort=marker.location==NSNotFound ? 0 : [[log substringFromIndex:NSMaxRange(marker)] intValue];
  NSString *activeMode=activePort ? [NSString stringWithFormat:@"%@ · %d",[[networkMode componentsSeparatedByString:@" · "] objectAtIndex:0],activePort] : networkMode;
  [channel setTitle:[NSString stringWithFormat:@"AirPlay · %@ · %@",activeMode,state]];
- [renderer setTitle:[@"UPnP / DLNA · " stringByAppendingString:upnp]];
+ [renderer setTitle:[NSString stringWithFormat:@"%@ · %@",label,upnp]];
 }
 - (void)showLog:(id)sender {[[NSWorkspace sharedWorkspace] openFile:logPath];}
 - (void)applicationDidFinishLaunching:(NSNotification *)note {
@@ -239,7 +240,7 @@ int main(int argc,char **argv){
  // handlers, exit hooks and audio threads isolated from the Cocoa event loop.
  if(argc>1 && strcmp(argv[1],"--snow-receiver")==0){
    argv[1]=argv[0];
-   fprintf(stderr,"SnowAir 0.5.0: integrated receiver, pid %d, IPv4 only %s, manual port %s, channels %s\n",
+   fprintf(stderr,"SnowAir 0.6.0: integrated receiver, pid %d, IPv4 only %s, manual port %s, channels %s\n",
      (int)getpid(),getenv("SNOW_IPV4")?"yes":"no",getenv("SNOW_MANUAL")?"yes":"no",
      getenv("SNOW_CHANNELS")?getenv("SNOW_CHANNELS"):"both");
    return run_receiver(argc-1,argv+1);

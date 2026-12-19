@@ -275,6 +275,27 @@ int main(int argc,char **argv){return run_receiver(argc,argv);}
         finally:
             if proc.poll() is None: proc.kill();proc.wait()
         ssdp_free()
+    for mode,udp_port in [('scream',4010),('vban',6980)]:
+        proc=worker(mode)
+        try:
+            assert b'ready UDP' in first_line(proc)
+            with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sender:
+                def push(data):
+                    sender.sendto(data,('127.0.0.1',udp_port))
+                push(b'junk')
+                if mode=='scream':
+                    push(bytes([1,24,2,3,0])+b'\xff\x01\x02\x00\x03\x04'*192)
+                    expected=b'\x01\x02\x03\x04'*192
+                else:
+                    for seq in (0xffffffff,0,0,2):
+                        push(struct.pack('<4s4B16sI',b'VBAN',16,127,1,1,b'Stream1',seq)+pcm[:512])
+                    expected=pcm[:512]*2+bytes(512)+pcm[:512]
+                assert select.select([proc.stdout],[],[],3)[0]
+                assert os.read(proc.stdout.fileno(),4096)==expected
+                print(mode,'UDP PCM OK')
+        finally:
+            proc.terminate()
+            proc.wait(timeout=3)
     proc=worker('dlna',tone=True)
     proc.stdin.close()
     assert proc.wait(timeout=3)==0 and proc.stderr.read()==b'Shairport entry\n'

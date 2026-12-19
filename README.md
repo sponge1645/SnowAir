@@ -1,8 +1,17 @@
 # SnowAir
 
-SnowAir receives audio over **AirPlay 1** and **UPnP AV / DLNA**. Both start by default. For example, a Mac named Studio advertises `Studio · AirPlay` and `Studio · UPnP / DLNA`. The menu shows each channel's status. If a sender merges or replaces them, open **Каналы** in the SnowAir menu and choose **Только AirPlay** or **Только UPnP / DLNA**. Only the chosen receiver runs and advertises. Select **Оба канала** to restore both. The choice persists across launches. Switching interrupts playback and restarts a running receiver. Refresh the device list if the sender cached the previous service. The selected output and master volume apply to both channels. AirPlay takes priority and stops UPnP playback. Disconnect AirPlay before starting a new UPnP stream.
+SnowAir receives audio over **AirPlay 1** and **UPnP AV / DLNA**. Both start by default. For example, a Mac named Studio advertises `Studio · AirPlay` and `Studio · UPnP / DLNA`. The menu shows each channel's status. If a sender merges or replaces them, open **Каналы** in the SnowAir menu and choose **Только AirPlay** or **Только UPnP / DLNA**. Only the chosen receiver runs and advertises. Select **AirPlay + UPnP / DLNA** to restore both. The choice persists across launches. Switching interrupts playback and restarts a running receiver. Refresh the device list if the sender cached the previous service. The selected output and master volume apply to both channels. AirPlay takes priority and stops UPnP playback. Disconnect AirPlay before starting a new UPnP stream.
 
 On Windows, try [Stream To Speaker](https://github.com/Mihonarium/StreamToSpeaker) on the same IPv4 subnet. Choose the UPnP entry to stream system audio. Allow local connections on both computers. SSDP uses UDP 1900 and the receiver picks an available HTTP port. The port, delay and IPv4-only settings in SnowAir apply to AirPlay.
+
+### Windows system audio
+
+Choose one dedicated mode under **Каналы**. This stops AirPlay and DLNA. Use a trusted local IPv4 subnet. Incoming audio is unauthenticated.
+
+* **Только Scream** — install the [Windows driver](https://github.com/duncanthrax/scream/releases) and select Scream as stereo playback device. Default multicast 239.255.77.77 on UDP 4010, or unicast to this Mac.
+* **Только VBAN** — in [VoiceMeeter Banana](https://vb-audio.com/Voicemeeter/banana.htm), route Windows playback to B1, enable VBAN and an outgoing B1 stereo stream to the Mac's IPv4 address on UDP 6980. Choose PCM 16 bit at 48 kHz.
+
+First active sender and stream wins until 300 ms idle. Integer PCM mono/stereo 16/24/32 bit input, 16-bit stereo output. Start with 150 ms buffering. No clock drift correction for these UDP inputs.
 
 ### DLNA audio
 

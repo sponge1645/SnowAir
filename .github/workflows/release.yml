@@ -75,8 +75,8 @@ jobs:
 
           Snow Leopard (Intel i386/x86_64) — **$file**. Legacy unsigned build. Use only on a trusted LAN. No password.
 
-          New shared buffer control (100–3000 ms), DLNA prefill, recovery after starvation, audio thread priority requests and diagnostics. Existing profiles keep their previous defaults. Playback on a physical USB DAC remains unverified.
+          Windows audio receivers for integer PCM. Choose a dedicated mode in Channels. Stereo 16-bit output. Tested with synthetic packets only.
 
-          При хрипах откройте «Настройки» → «Режим звука» → «Стабильный» (1500 мс), нажмите «Применить» и подключитесь заново. Для AirPlay это добавит 950 мс к задержке. Для DLNA приёмник накопит звук перед стартом и после опустошения очереди. При повторном сбое сохраните журнал до перезапуска.
+          В меню «Каналы» выберите «Только Scream» (UDP 4010) или «Только VBAN» (UDP 6980). В Windows выберите устройство вывода Scream или направьте исходящий поток VoiceMeeter на IP-адрес Mac. Начните с 48 кГц, стерео 16 бит, буфер 150 мс.
 
           Для macOS 15 и новее выбирайте **$modern**. Закройте старую версию, перенесите приложение в Программы, запустите через Finder и разрешите локальную сеть для SnowAir Sequoia. Настройки отдельные. Для Snow Leopard используйте **$file**."

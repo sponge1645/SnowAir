@@ -4,6 +4,7 @@
 #include "SnowAir.m"
 #undef main
 #include <assert.h>
+int snow_udp(int vban) { abort(); }
 int snow_upnp(void) { abort(); }
 int snow_receiver_main(int argc, char **argv) { abort(); }
 
@@ -20,7 +21,7 @@ int snow_receiver_main(int argc, char **argv) { abort(); }
 - (void)toggle:(id)sender { abort(); } // Selecting while stopped must stay stopped.
 - (void)checkSelection:(NSString *)expected {
   assert([[self channels] isEqualToString:expected]);
-  assert([channel isHidden] == [expected isEqualToString:@"dlna"]);
+  assert([channel isHidden] == (![expected isEqual:@"both"] && ![expected isEqual:@"airplay"]));
   assert([renderer isHidden] == [expected isEqualToString:@"airplay"]);
   NSInteger checks = 0;
   for (NSMenuItem *choice in [channelMenu itemArray]) {
@@ -67,7 +68,7 @@ int snow_receiver_main(int argc, char **argv) { abort(); }
   simulated = LoginApproval;
   [self menuNeedsUpdate:menu];
   assert([loginItem state] == NSMixedState);
-  assert([channelMenu numberOfItems] == 3);
+  assert([channelMenu numberOfItems] == 5);
   [self checkSelection:expected];
   [channelMenu performActionForItemAtIndex:index];
   [self checkSelection:[[channelMenu itemAtIndex:index] representedObject]];

@@ -25,7 +25,7 @@
 
 #include "Buffer.h"
 #define GROUP "239.255.255.250"
-#define SERVER "MacOS/10.6 UPnP/1.0 SnowAir/0.5"
+#define SERVER "MacOS/10.6 UPnP/1.0 SnowAir/0.6"
 #define SERVICE "urn:schemas-upnp-org:service:"
 #define DEVICE "urn:schemas-upnp-org:device:MediaRenderer:1"
 #define SINK                                                                   \
@@ -973,3 +973,4 @@ int snow_upnp(void) {
   fprintf(stderr, "SnowAir: UPnP ready port %d\n", http_port);
   return 1;
 }
+#include "Datagram.inc"

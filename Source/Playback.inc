@@ -11,6 +11,7 @@ typedef struct {
   unsigned underruns;
 } Playback;
 
+static const char *pcm_source = "UPnP";
 static int device_empty(Stream *s) {
 #ifdef __APPLE__
   pthread_mutex_lock(&s->qlock);
@@ -57,7 +58,7 @@ static void *feed_device(void *ctx) {
         if (s->started && AudioQueuePause(s->queue) == noErr)
           s->started = 0;
 #endif
-        fprintf(stderr, "SnowAir: UPnP buffering, underruns=%u\n",
+        fprintf(stderr, "SnowAir: %s buffering, underruns=%u\n", pcm_source,
                 p->underruns);
       } else {
         // Timed polling only while the device drains. The decoder signals
@@ -79,8 +80,8 @@ static void *feed_device(void *ctx) {
     pthread_mutex_unlock(&p->mutex);
     if (waiting) {
       fprintf(stderr,
-              "SnowAir: UPnP playing PCM %d Hz, prefill=%d ms, underruns=%u\n",
-              s->rate, prefill, p->underruns);
+              "SnowAir: %s playing PCM %d Hz, prefill=%d ms, underruns=%u\n",
+              pcm_source, s->rate, prefill, p->underruns);
       waiting = 0;
     }
     resumed = 0;
@@ -131,7 +132,7 @@ static int open_output(Stream *s) {
     return 0;
   }
   s->fifo = p;
-  fprintf(stderr, "SnowAir: UPnP buffering, target=%d ms, rate=%d Hz\n", ms,
+  fprintf(stderr, "SnowAir: %s buffering, target=%d ms, rate=%d Hz\n", pcm_source, ms,
           s->rate);
   return 1;
 }
@@ -175,7 +176,7 @@ static int finish_output(Stream *s) {
     pthread_mutex_unlock(&p->mutex);
     pthread_join(p->thread, NULL);
     ok = !p->broken;
-    fprintf(stderr, "SnowAir: DLNA summary underruns=%u\n", p->underruns);
+    fprintf(stderr, "SnowAir: %s summary underruns=%u\n", !strcmp(pcm_source,"UPnP") ? "DLNA" : pcm_source, p->underruns);
     pthread_cond_destroy(&p->changed);
     pthread_mutex_destroy(&p->mutex);
     free(p->blocks);
