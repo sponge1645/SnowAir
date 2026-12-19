@@ -75,8 +75,8 @@ jobs:
 
           Snow Leopard (Intel i386/x86_64) — **$file**. Legacy unsigned build. Use only on a trusted LAN. No password.
 
-          Scream and VBAN now use a dedicated UDP reader, stale packet rejection, smaller output blocks and clock drift correction. New live queue diagnostics and manual reset. Hardware latency has not been measured.
+          VBAN and Scream now use a prefilled output AudioUnit with device-sized render requests. Tested with synthetic buffers. USB DAC playback remains unverified.
 
-          Для VBAN и Scream выберите «Настройки» → «Минимальная задержка · UDP» (30 мс) → «Применить». Если звук прерывается, попробуйте 60–100 мс. Кнопка «Сбросить буфер UDP» очищает очереди без перезапуска.
+          Изменён вывод VBAN и Scream при движущихся шкалах и отсутствии звука. В настройках «AU взял» показывает число кадров, забранных CoreAudio. Перед проверкой уменьшите громкость.
 
           Для macOS 15 и новее выбирайте **$modern**. Закройте старую версию, перенесите приложение в Программы, запустите через Finder и разрешите локальную сеть для SnowAir Sequoia. Настройки отдельные. Для Snow Leopard используйте **$file**."

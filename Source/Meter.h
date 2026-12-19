@@ -8,6 +8,8 @@ typedef struct {
   int kind, rate, bits, queue, target, input, channels;
   double udpAge, udpPeak, ppm;
   unsigned udpDepth, udpDrops, pcmDrops, aq, resets;
+  uint64_t taken;
+  unsigned shortages;
   char peer[48];
 } SnowMeter;
 enum { SnowAirPlay=1, SnowHTTP, SnowScream, SnowVBAN };

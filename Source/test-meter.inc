@@ -1,6 +1,20 @@
 // Test the private IPC with full-scale left and half-scale right PCM.
 #include <assert.h>
 static int test_meter(void) {
+  // 2 ms packets, device pulls of unrelated sizes, and a ring wrap.
+  static LiveOutput out;
+  out.head=LIVE_FRAMES-40;
+  unsigned char input[96*4*8], rendered[1024*4];
+  for(unsigned i=0;i<sizeof input;i++) input[i]=(unsigned char)(i%251);
+  for(int i=0;i<8;i++) append_live(&out,input+i*384,96);
+  assert(pull_live(&out,rendered,512)==512);
+  assert(!memcmp(rendered,input,2048));
+  assert(pull_live(&out,rendered,1024)==256);
+  assert(!memcmp(rendered,input+2048,1024));
+  for(int i=1024;i<4096;i++) assert(!rendered[i]);
+  assert(out.taken==768 && out.shortages==1 && out.count==0);
+  append_live(&out,input,96);
+  assert(pull_live(&out,rendered,96)==96 && !out.dry);
   Stream s={0};
   Playback p={0};
   s.live=1; s.rate=48000; s.fifo=&p;

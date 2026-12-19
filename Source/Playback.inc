@@ -20,7 +20,7 @@ static const char *pcm_source = "UPnP";
 static int device_empty(Stream *s) {
 #ifdef __APPLE__
   pthread_mutex_lock(&s->qlock);
-  int empty = s->available == 4;
+  int empty = s->live ? (s->started && s->hal->dry && !s->hal->count) : s->available == 4;
   pthread_mutex_unlock(&s->qlock);
   return empty;
 #else
@@ -61,7 +61,7 @@ static void *feed_device(void *ctx) {
         meter_fill(meter_kind,s->rate,0,p->target,p->underruns);
         pthread_mutex_unlock(&p->mutex);
 #ifdef __APPLE__
-        if (s->started && AudioQueuePause(s->queue) == noErr)
+        if (!s->live && s->started && AudioQueuePause(s->queue) == noErr)
           s->started = 0;
 #endif
         fprintf(stderr, "SnowAir: %s buffering, underruns=%u\n", pcm_source,
@@ -110,16 +110,22 @@ static void *feed_device(void *ctx) {
     if(s->live && meter_fd>=0) {
 #ifdef __APPLE__
       pthread_mutex_lock(&s->qlock);
-      int occupied=4-s->available;
+      int occupied=s->hal->count;
+      uint64_t taken=s->hal->taken;
+      unsigned shortages=s->hal->shortages;
       pthread_mutex_unlock(&s->qlock);
 #else
       int occupied=0;
+      uint64_t taken=0;
+      unsigned shortages=0;
 #endif
       pthread_mutex_lock(&p->mutex);
       double ppm=p->ppm;
       pthread_mutex_unlock(&p->mutex);
       pthread_mutex_lock(&meter_lock);
-      meters[meter_kind].aq=occupied*p->block_frames*1000/s->rate;
+      meters[meter_kind].aq=occupied*1000/s->rate;
+      meters[meter_kind].taken=taken;
+      meters[meter_kind].shortages=shortages;
       meters[meter_kind].ppm=ppm;
       pthread_mutex_unlock(&meter_lock);
     }

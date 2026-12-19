@@ -21,6 +21,7 @@
 #include <unistd.h>
 #ifdef __APPLE__
 #include <AudioToolbox/AudioToolbox.h>
+#include <AudioUnit/AudioUnit.h>
 #endif
 
 #include "Buffer.h"
@@ -119,6 +120,17 @@ void snow_air(int active) {
   pthread_mutex_unlock(&lock);
 }
 
+#define LIVE_FRAMES 16384
+typedef struct {
+#ifdef __APPLE__
+  AudioUnit unit;
+#endif
+  int initialized, limit, count, head, dry;
+  unsigned shortages;
+  uint64_t taken;
+  unsigned char ring[4*LIVE_FRAMES];
+} LiveOutput;
+
 typedef struct { int bytes; unsigned char data[4096]; } PcmBlock;
 typedef struct {
   void *fifo;
@@ -127,6 +139,7 @@ typedef struct {
   unsigned char header[65536], pcm[4096];
   size_t have, used, offset;
 #ifdef __APPLE__
+  LiveOutput *hal;
   AudioQueueRef queue;
   AudioQueueBufferRef freebuf[4];
   int available, started;
@@ -140,6 +153,7 @@ static int cancelled(Stream *s) {
   pthread_mutex_unlock(&lock);
   return stop;
 }
+#include "LiveOutput.inc"
 #ifdef __APPLE__
 static void returned(void *ctx, AudioQueueRef queue, AudioQueueBufferRef buf) {
   Stream *s = ctx;
@@ -156,6 +170,7 @@ static int device_open(Stream *s) {
   fmt.mFramesPerPacket = 1;
   fmt.mChannelsPerFrame = 2;
   fmt.mBitsPerChannel = 16;
+  if(s->live) return open_live(s,&fmt);
   if (AudioQueueNewOutput(&fmt, returned, s, NULL, NULL, 0, &s->queue))
     return 0;
   const char *uid = getenv("SNOW_UID");
@@ -178,6 +193,7 @@ static int device_open(Stream *s) {
   return 1;
 }
 static int output(Stream *s, unsigned char *pcm, int bytes) {
+  if(s->live) return output_live(s,pcm,bytes);
   AudioQueueBufferRef b = NULL;
   for (int i = 0; i < 600 && !cancelled(s); i++) {
     pthread_mutex_lock(&s->qlock);
@@ -202,6 +218,7 @@ static int output(Stream *s, unsigned char *pcm, int bytes) {
   return 1;
 }
 static void close_output(Stream *s) {
+  if(s->hal) close_live(s);
   if (s->queue) {
     for (int i = 0; i < 100 && s->started && !cancelled(s); i++) {
       pthread_mutex_lock(&s->qlock);
