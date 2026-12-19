@@ -72,7 +72,7 @@ static void caption(NSString *s,int x,int y,NSColor *color,int size) {
  double scale[]={.1,100,100};
  for(int j=0;j<600;j++) for(int k=0;k<3;k++) scale[k]=fmax(scale[k],history[j][k]);
  NSString *values[]={F(@"%.2f Мбит/с",speed),F(@"%d / %d мс",m.kind==SnowAirPlay && !audio?0:m.queue,m.target),F(@"%.1f %%",m.cpu)};
- NSString *labels[]={@"Входящий поток",@"Буфер PCM",@"ЦП приёмника"};
+ NSString *labels[]={@"Входящий поток",m.kind>=SnowHTTP?@"PCM / ёмкость":@"PCM / цель",@"ЦП приёмника"};
  for(int k=0;k<3;k++){
    int y=140+48*k;
    caption(labels[k],14,y,gray,11);
@@ -98,7 +98,13 @@ static void caption(NSString *s,int x,int y,NSColor *color,int size) {
  if(m.kind==SnowVBAN) loss=F(@"Пропуски %llu   •   Поздние или дубли %llu",m.missing,m.late);
  caption(loss,14,345,white,12);
  caption(m.kind>=SnowScream?F(@"Вход %d бит × %d кан.    •    Отклонено пакетов %llu",m.input,m.channels,m.bad):@"Уровень измеряется перед CoreAudio",14,367,gray,11);
- caption(@"ЦП приёмника 100 % = одно ядро    •    Буфер без очереди ЦАП",14,388,gray,11);
+ if(m.kind>=SnowHTTP){
+   if(m.kind>=SnowScream)
+     caption(m.stamped?F(@"UDP в сокете  %.1f мс    •    пик %.1f мс",m.udpAge,m.udpPeak):@"UDP в сокете  —  нет метки времени",14,386,blue,11);
+   caption(F(@"Старт %d мс   •   Ожиданий места в PCM %llu   •   пик %.1f мс",m.startMs,m.waits,m.waitPeak),14,405,gray,11);
+   caption(F(@"AudioQueue ≈ %d мс   •   возвращено %llu кадров",m.aqMs,m.completed),14,424,green,11);
+   caption(F(@"Ошибки вывода %llu%@",m.outputErrors,m.kind==SnowVBAN?F(@"   •   Заменено тишиной %llu пак.",m.concealed):@""),14,443,m.outputErrors||m.concealed?gold:gray,11);
+ } else caption(@"ЦП приёмника 100 % = одно ядро    •    Буфер без очереди ЦАП",14,388,gray,11);
  #undef F
 }
 @end

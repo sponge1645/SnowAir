@@ -75,8 +75,8 @@ jobs:
 
           Snow Leopard (Intel i386/x86_64) — **$file**. Legacy unsigned build. Use only on a trusted LAN. No password.
 
-          Independent protocol checkmarks with the 0.7.0 audio engine. Simultaneous UDP and AirPlay audio can mix. Hardware playback unverified.
+          Passive diagnostics for the 0.7.0 playback path. UDP socket age, VBAN concealment, PCM waits and AudioQueue counters. Hardware playback unverified.
 
-          В меню «Каналы» отметьте AirPlay для ТВ и VBAN для ПК. Звук двух активных источников смешивается. Аудиотракт из 0.7.0, без коррекции скорости UDP. Начните с небольшой громкости.
+          В настройках добавлены ожидание UDP в сокете, замены пакетов VBAN тишиной, ожидания места в буфере PCM и показатели AudioQueue. Без коррекции скорости и принудительных сбросов.
 
           Для macOS 15 и новее выбирайте **$modern**. Закройте старую версию, перенесите приложение в Программы, запустите через Finder и разрешите локальную сеть для SnowAir Sequoia. Настройки отдельные. Для Snow Leopard используйте **$file**."

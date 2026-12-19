@@ -141,6 +141,23 @@ void meter_start(void) {
   if(!pthread_create(&thread,NULL,meter_report,NULL)) pthread_detach(thread);
 }
 
+// Passive observations only. Never called from the audio callback.
+static void meter_wait(int kind,double ms) {
+  pthread_mutex_lock(&meter_lock);
+  SnowMeter *m=&meters[kind];
+  m->waits++;
+  if(ms>m->waitPeak) m->waitPeak=ms;
+  pthread_mutex_unlock(&meter_lock);
+}
+static void meter_udp(int kind,double ms,unsigned concealed) {
+  pthread_mutex_lock(&meter_lock);
+  SnowMeter *m=&meters[kind];
+  m->stamped=ms>=0;
+  m->udpAge=ms;
+  if(ms>m->udpPeak) m->udpPeak=ms;
+  m->concealed+=concealed;
+  pthread_mutex_unlock(&meter_lock);
+}
 static void meter_fill(int kind,int rate,int bytes,int blocks,unsigned gaps) {
   if (meter_fd<0) return;
   pthread_mutex_lock(&meter_lock);

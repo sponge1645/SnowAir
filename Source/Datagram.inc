@@ -64,11 +64,42 @@ static int push_datagram(Stream *s, Datagram *d, int silence) {
   return 1;
 }
 
+// Read the same single datagram, with the kernel arrival time if supported.
+// Never reject or reorder data based on its age.
+static int timed_read(int fd,unsigned char *packet,size_t size,
+                      struct sockaddr_in *from,double *age) {
+  struct iovec data={packet,size};
+  union { struct cmsghdr align; unsigned char bytes[128]; } control;
+  struct msghdr msg={0};
+  msg.msg_name=from;
+  msg.msg_namelen=sizeof *from;
+  msg.msg_iov=&data;
+  msg.msg_iovlen=1;
+  msg.msg_control=control.bytes;
+  msg.msg_controllen=sizeof control.bytes;
+  int n=recvmsg(fd,&msg,0);
+  if(n<0) return n;
+  struct timeval now;
+  gettimeofday(&now,NULL);
+  for(struct cmsghdr *c=CMSG_FIRSTHDR(&msg);c;c=CMSG_NXTHDR(&msg,c)){
+    if(c->cmsg_level==SOL_SOCKET && c->cmsg_type==SCM_TIMESTAMP &&
+       c->cmsg_len>=CMSG_LEN(sizeof(struct timeval))){
+      struct timeval t;
+      memcpy(&t,CMSG_DATA(c),sizeof t);
+      *age=(now.tv_sec-t.tv_sec)*1000.0+(now.tv_usec-t.tv_usec)/1000.0;
+      break;
+    }
+  }
+  return n;
+}
+
 int snow_udp(int vban) {
   meter_kind=vban ? SnowVBAN : SnowScream;
   pcm_source=vban ? "VBAN" : "Scream";
   int fd=socket(AF_INET,SOCK_DGRAM,0);
   if (fd<0) return 1;
+  int enabled=1;
+  int timed=meter_fd>=0 && !setsockopt(fd,SOL_SOCKET,SO_TIMESTAMP,&enabled,sizeof enabled);
   int size=512*1024;
   setsockopt(fd,SOL_SOCKET,SO_RCVBUF,&size,sizeof size);
   struct sockaddr_in addr={0};
@@ -107,7 +138,9 @@ int snow_udp(int vban) {
     if (!ready) continue;
     struct sockaddr_in from;
     socklen_t len=sizeof from;
-    int n=recvfrom(fd,packet,sizeof packet,0,(struct sockaddr *)&from,&len);
+    double age=-1;
+    int n=timed ? timed_read(fd,packet,sizeof packet,&from,&age) :
+          recvfrom(fd,packet,sizeof packet,0,(struct sockaddr *)&from,&len);
     Datagram d={0};
     if (!parse_audio(&d,packet,n,vban)) {
       meter_receive(meter_kind,0,0,0,NULL,0,0,1); continue;
@@ -148,6 +181,7 @@ int snow_udp(int vban) {
         active.seq=d.seq;
       }
     }
+    if(meter_fd>=0) meter_udp(meter_kind,age,missed<=4 ? missed : 0);
     last=now;
     char ip[INET_ADDRSTRLEN];
     meter_receive(meter_kind,n,d.width*8,d.channels,

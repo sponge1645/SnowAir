@@ -130,6 +130,7 @@ typedef struct {
   AudioQueueRef queue;
   AudioQueueBufferRef freebuf[4];
   int available, started;
+  uint64_t submittedFrames, returnedFrames;
   pthread_mutex_t qlock;
 #endif
 } Stream;
@@ -144,6 +145,7 @@ static int cancelled(Stream *s) {
 static void returned(void *ctx, AudioQueueRef queue, AudioQueueBufferRef buf) {
   Stream *s = ctx;
   pthread_mutex_lock(&s->qlock);
+  s->returnedFrames+=buf->mAudioDataByteSize/4;
   s->freebuf[s->available++] = buf;
   pthread_mutex_unlock(&s->qlock);
 }
@@ -194,6 +196,7 @@ static int output(Stream *s, unsigned char *pcm, int bytes) {
   b->mAudioDataByteSize = bytes;
   if (AudioQueueEnqueueBuffer(s->queue, b, 0, NULL))
     return 0;
+  s->submittedFrames+=bytes/4;
   if (!s->started) {
     if (AudioQueueStart(s->queue, NULL))
       return 0;

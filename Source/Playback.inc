@@ -96,12 +96,28 @@ static void *feed_device(void *ctx) {
     meter_audio(meter_kind,block.data,block.bytes/4,16,s->rate,1,
                 prefill,p->capacity*1024000LL/s->rate,p->underruns);
     if (!output(s, block.data, block.bytes)) {
+      if(meter_fd>=0 && !cancelled(s)){
+        pthread_mutex_lock(&meter_lock);
+        meters[meter_kind].outputErrors++;
+        pthread_mutex_unlock(&meter_lock);
+      }
       pthread_mutex_lock(&p->mutex);
       p->broken = 1;
       pthread_cond_signal(&p->changed);
       pthread_mutex_unlock(&p->mutex);
       break;
     }
+#ifdef __APPLE__
+    if(meter_fd>=0){
+      pthread_mutex_lock(&s->qlock);
+      uint64_t doneFrames=s->returnedFrames;
+      pthread_mutex_unlock(&s->qlock);
+      pthread_mutex_lock(&meter_lock);
+      meters[meter_kind].completed=doneFrames;
+      meters[meter_kind].aqMs=(s->submittedFrames-doneFrames)*1000/s->rate;
+      pthread_mutex_unlock(&meter_lock);
+    }
+#endif
     pthread_mutex_lock(&lock);
     if (generation == s->ticket) {
       sample_rate = s->rate;
@@ -121,6 +137,12 @@ static int open_output(Stream *s) {
   p->stream = s;
   int ms = snow_buffer_ms();
   p->capacity = (int)(((int64_t)ms * s->rate + 1023999) / 1024000);
+  if(meter_fd>=0){
+    pthread_mutex_lock(&meter_lock);
+    meters[meter_kind].startMs=ms;
+    meters[meter_kind].completed=meters[meter_kind].aqMs=0;
+    pthread_mutex_unlock(&meter_lock);
+  }
   p->blocks = calloc(p->capacity, sizeof(PcmBlock));
   if (!p->blocks) {
     free(p);
@@ -149,12 +171,15 @@ static int submit(Stream *s) {
     return 1;
   Playback *p = s->fifo;
   pthread_mutex_lock(&p->mutex);
+  double since=0;
   while (p->count == p->capacity && !p->broken && !cancelled(s)) {
+    if(meter_fd>=0 && !since) since=meter_now();
     // A stopped or paused renderer must be able to cancel a full queue.
     pthread_mutex_unlock(&p->mutex);
     usleep(4000);
     pthread_mutex_lock(&p->mutex);
   }
+  if(since) meter_wait(meter_kind,(meter_now()-since)*1000);
   if (p->broken || cancelled(s)) {
     pthread_mutex_unlock(&p->mutex);
     return 0;
@@ -189,5 +214,13 @@ static int finish_output(Stream *s) {
     free(p);
   }
   close_output(s);
+#ifdef __APPLE__
+  if(meter_fd>=0){
+    pthread_mutex_lock(&meter_lock);
+    meters[meter_kind].completed=s->returnedFrames;
+    meters[meter_kind].aqMs=0;
+    pthread_mutex_unlock(&meter_lock);
+  }
+#endif
   return ok;
 }
