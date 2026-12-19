@@ -11,7 +11,7 @@ Choose one dedicated mode under **Каналы**. This stops AirPlay and DLNA. U
 * **Только Scream** — install the [Windows driver](https://github.com/duncanthrax/scream/releases) and select Scream as stereo playback device. Default multicast 239.255.77.77 on UDP 4010, or unicast to this Mac.
 * **Только VBAN** — in [VoiceMeeter Banana](https://vb-audio.com/Voicemeeter/banana.htm), route Windows playback to B1, enable VBAN and an outgoing B1 stereo stream to the Mac's IPv4 address on UDP 6980. Choose PCM 16 bit at 48 kHz.
 
-First active sender and stream wins until 300 ms idle. Integer PCM mono/stereo 16/24/32 bit input, 16-bit stereo output. Start with 150 ms buffering. No clock drift correction for these UDP inputs.
+First active sender and stream wins until 300 ms idle. Integer PCM mono/stereo 16/24/32 bit input, 16-bit stereo output. Try **Минимальная задержка · UDP** (30 ms) with 48 kHz stereo. For dropouts try 60–100 ms. The live receiver uses 2–4 ms blocks, a dedicated reader, a bounded PCM queue with six extra blocks for bursts and fractional rate correction up to ±1000 ppm. After a stall, datagrams older than 60 ms and excess oldest PCM blocks are skipped. **Сбросить буфер UDP** clears pending playback without closing the socket. UDP queue depth counts application packets. Wait time uses the socket timestamp where available. AudioQueue time estimates submitted blocks and excludes hardware, sender and network delay.
 
 ### DLNA audio
 
@@ -39,7 +39,7 @@ Enable **Запустить при старте системы** in the menu to 
 
 If TCP port 5000 is occupied, SnowAir tries ports 5001–5050 before advertising via Bonjour. Restart the receiver after renaming the computer.
 
-Open **Настройки…** under the broadcast icon. Choose a CoreAudio device, then try **Тест звука** to play a local tone. **Применить** saves the settings and restarts the receiver. Reconnect the sender. An empty name follows the system name. Manual ports use 1024–65535 without fallback. Volume attenuates the sender. Delay offsets AirPlay timing by up to 500 ms either way within buffer limits. Profiles select AirPlay conversion quality and set a shared buffer target of 150, 350, 550 or 1500 ms. Adjust **Буфер** separately from 100 to 3000 ms in 50 ms steps.
+Open **Настройки…** under the broadcast icon. Choose a CoreAudio device, then try **Тест звука** to play a local tone. **Применить** saves the settings and restarts the receiver. Reconnect the sender. An empty name follows the system name. Manual ports use 1024–65535 without fallback. Volume attenuates the sender. Delay offsets AirPlay timing by up to 500 ms either way within buffer limits. Profiles select AirPlay conversion quality and set a shared buffer target of 150, 350, 550 or 1500 ms. Adjust **Буфер** separately in 10 ms steps up to 3000 ms (minimum 10 ms for Scream/VBAN and 100 ms for AirPlay/DLNA).
 
 For intermittent audio, try **Режим звука → Стабильный** (1500 ms), apply and reconnect. DLNA prefills a bounded PCM queue before playback and after starvation. AirPlay keeps up to 550 ms in the output queue and adds the remainder to the RTP timeline. This adds 950 ms of latency in the stable profile and can affect video sync.
 

@@ -293,11 +293,39 @@ int main(int argc,char **argv){return argc==2 ? test_meter() : run_receiver(argc
                         push(struct.pack('<4s4B16sI',b'VBAN',16,127,1,1,b'Stream1',seq)+pcm[:512])
                     expected=pcm[:512]*2+bytes(512)+pcm[:512]
                 assert select.select([proc.stdout],[],[],3)[0]
-                assert os.read(proc.stdout.fileno(),4096)==expected
+                data=bytearray()
+                while len(data)<len(expected):
+                    assert select.select([proc.stdout],[],[],2)[0]
+                    chunk=os.read(proc.stdout.fileno(),4096)
+                    assert chunk
+                    data.extend(chunk)
+                assert data==expected
                 print(mode,'UDP PCM OK')
         finally:
             proc.terminate()
             proc.wait(timeout=3)
+    # Reset a partially filled live queue without exiting or changing ports.
+    env=dict(os.environ,SNOW_CHANNELS='vban',SNOW_RESET_PIPE='1',SNOW_BUFFER='30')
+    proc=subprocess.Popen([tmp+'/test'],stdin=subprocess.PIPE,stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE,bufsize=0,env=env)
+    try:
+        assert b'ready UDP' in first_line(proc)
+        with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sender:
+            def send_live(i,value):
+                data=struct.pack('<4s4B16sI',b'VBAN',3,239,1,1,b'Test',i)
+                sender.sendto(data+bytes([value])*960,('127.0.0.1',6980))
+            send_live(0,1)
+            assert b'target=30 ms' in first_line(proc)
+            proc.stdin.write(b'R')
+            while b'stopped' not in first_line(proc): pass
+            for i in range(8): send_live(i,2)
+            assert select.select([proc.stdout],[],[],2)[0]
+            data=os.read(proc.stdout.fileno(),384)
+            assert data==bytes([2])*384
+            print('Live reset and 2 ms output blocks OK')
+    finally:
+        proc.terminate()
+        proc.wait(timeout=3)
     proc=worker('dlna',tone=True)
     proc.stdin.close()
     assert proc.wait(timeout=3)==0 and proc.stderr.read()==b'Shairport entry\n'

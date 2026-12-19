@@ -29,7 +29,8 @@ static NSString *ComputerName(void) {
  NSNetServiceBrowser *browser;
  NSWindow *panel;
  Monitor *monitor;
- NSPipe *meterPipe;
+ NSPipe *meterPipe,*commands;
+ NSButton *purge;
  NSTimer *meterTimer;
  SnowMeter pending;
  size_t received;
@@ -99,6 +100,8 @@ static NSString *ComputerName(void) {
 }
 - (void)stopMeter {
  [meterTimer invalidate]; meterTimer=nil;
+ [purge setEnabled:NO];
+ [commands release]; commands=nil;
  [meterPipe release]; meterPipe=nil; received=0;
  [monitor reset:NO];
 }
@@ -137,11 +140,18 @@ static NSString *ComputerName(void) {
  [task setStandardOutput:meterPipe];
  NSMutableDictionary *env=[NSMutableDictionary dictionaryWithDictionary:[task environment]];
  [env setObject:@"1" forKey:@"SNOW_METER"];
+ if([[self channels] isEqual:@"scream"] || [[self channels] isEqual:@"vban"]){
+   commands=[[NSPipe alloc] init];
+   fcntl([[commands fileHandleForWriting] fileDescriptor],F_SETFL,O_NONBLOCK);
+   [env setObject:@"1" forKey:@"SNOW_RESET_PIPE"];
+   [task setStandardInput:commands];
+ }
  [task setEnvironment:env];
  if(!monitor) monitor=[[Monitor alloc] initWithFrame:NSMakeRect(490,15,450,410)];
  [monitor reset:YES];
  @try {
    [task launch];
+   [purge setEnabled:commands!=nil];
    meterTimer=[NSTimer scheduledTimerWithTimeInterval:0.1 target:self selector:@selector(pollMeter:) userInfo:nil repeats:YES];
    [item setTitle:@""];
    [button setTitle:@"Остановить приёмник"];
@@ -275,11 +285,12 @@ int main(int argc,char **argv){
  if(argc>1 && strcmp(argv[1],"--snow-receiver")==0){
    argv[1]=argv[0];
    meter_start();
-   fprintf(stderr,"SnowAir 0.7.0: integrated receiver, pid %d, IPv4 only %s, manual port %s, channels %s\n",
+   fprintf(stderr,"SnowAir 0.7.1: integrated receiver, pid %d, IPv4 only %s, manual port %s, channels %s\n",
      (int)getpid(),getenv("SNOW_IPV4")?"yes":"no",getenv("SNOW_MANUAL")?"yes":"no",
      getenv("SNOW_CHANNELS")?getenv("SNOW_CHANNELS"):"both");
    return run_receiver(argc-1,argv+1);
  }
+ signal(SIGPIPE,SIG_IGN);
  NSAutoreleasePool *pool=[[NSAutoreleasePool alloc] init];
  [NSApplication sharedApplication];
  Controller *delegate=[[Controller alloc] init];

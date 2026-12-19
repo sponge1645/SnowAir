@@ -98,7 +98,11 @@ static void caption(NSString *s,int x,int y,NSColor *color,int size) {
  if(m.kind==SnowVBAN) loss=F(@"Пропуски %llu   •   Поздние или дубли %llu",m.missing,m.late);
  caption(loss,14,345,white,12);
  caption(m.kind>=SnowScream?F(@"Вход %d бит × %d кан.    •    Отклонено пакетов %llu",m.input,m.channels,m.bad):@"Уровень измеряется перед CoreAudio",14,367,gray,11);
- caption(@"ЦП приёмника 100 % = одно ядро    •    Буфер без очереди ЦАП",14,388,gray,11);
+ if(m.kind>=SnowScream) {
+   caption(F(@"UDP  %u пак.   •   ожидание %.1f мс   •   пик %.1f мс",m.udpDepth,m.udpAge,m.udpPeak),14,387,blue,11);
+   caption(F(@"AudioQueue ≈ %u мс   •   коррекция %+.0f ppm   •   сбросов %u",m.aq,m.ppm,m.resets),14,404,green,11);
+   caption(F(@"Отброшено   UDP %u пак.   •   PCM %u блоков",m.udpDrops,m.pcmDrops),14,421,m.udpDrops||m.pcmDrops?gold:gray,11);
+ } else caption(@"ЦП приёмника 100 % = одно ядро    •    Буфер без очереди ЦАП",14,388,gray,11);
  #undef F
 }
 @end

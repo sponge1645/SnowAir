@@ -1,6 +1,38 @@
 // Test the private IPC with full-scale left and half-scale right PCM.
 #include <assert.h>
 static int test_meter(void) {
+  Stream s={0};
+  Playback p={0};
+  s.live=1; s.rate=48000; s.fifo=&p;
+  p.stream=&s; p.threshold=15; p.block_frames=96; p.capacity=21;
+  p.blocks=calloc(p.capacity,sizeof(PcmBlock));
+  pthread_mutex_init(&p.mutex,NULL);
+  pthread_cond_init(&p.changed,NULL);
+  playing=1;
+  meter_kind=SnowVBAN;
+  for(int i=0;i<2000;i++){
+    s.used=384;
+    memset(s.pcm,i,384);
+    assert(submit(&s));
+  }
+  assert(p.count==21 && p.queued_bytes==21*384 && meters[SnowVBAN].pcmDrops==1979);
+  assert(p.blocks[p.head].data[0]==(unsigned char)1979);
+  assert(p.ppm>0 && p.ppm<=1000);
+  p.count=1;
+  for(int i=0;i<4000;i++) live_clock(&p);
+  assert(p.ppm<0 && p.ppm>=-1000);
+  free(p.blocks);
+  pthread_mutex_destroy(&p.mutex);
+  pthread_cond_destroy(&p.changed);
+  static LiveInbox inbox;
+  pthread_mutex_init(&inbox.lock,NULL);
+  inbox.count=2;
+  inbox.ring[0].stamp=wall_seconds()-1.5;
+  inbox.ring[1].stamp=wall_seconds();
+  LivePacket pkt;
+  assert(take_live(&inbox,&pkt,0)==1 && inbox.dropped==1);
+  pthread_mutex_destroy(&inbox.lock);
+  memset(meters,0,sizeof meters);
   int fds[2];
   assert(pipe(fds)==0);
   assert(dup2(fds[1],1)==1);

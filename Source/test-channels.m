@@ -49,6 +49,14 @@ int snow_receiver_main(int argc, char **argv) { abort(); }
   }
   [panel orderOut:nil];
   assert([bufferSize intValue] == 350);
+  if([expected isEqual:@"scream"] || [expected isEqual:@"vban"]) {
+    [mode selectItemAtIndex:4];
+    [self update:mode];
+    assert([bufferSize intValue]==30);
+    [bufferSize setIntValue:10];
+    [self update:bufferSize];
+    assert([bufferSize intValue]==10);
+  }
   [mode selectItemAtIndex:3];
   [self update:mode];
   assert([bufferSize intValue] == 1500);

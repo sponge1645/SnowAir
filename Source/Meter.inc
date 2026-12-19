@@ -141,14 +141,14 @@ void meter_start(void) {
   if(!pthread_create(&thread,NULL,meter_report,NULL)) pthread_detach(thread);
 }
 
-static void meter_fill(int kind,int rate,int bytes,int blocks,unsigned gaps) {
+static void meter_fill(int kind,int rate,int bytes,int target,unsigned gaps) {
   if (meter_fd<0) return;
   pthread_mutex_lock(&meter_lock);
   SnowMeter *m=&meters[kind];
   m->rate=rate;
   m->bits=16;
   m->queue=bytes*250LL/rate;
-  m->target=blocks*1024000LL/rate;
+  m->target=target;
   m->gaps=gaps;
   pthread_mutex_unlock(&meter_lock);
 }
