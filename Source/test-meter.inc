@@ -23,6 +23,35 @@ static int test_meter(void) {
     assert(age>=0 && !memcmp(packet,copy,sizeof packet) && from.sin_port==addr.sin_port);
   }
   close(fd);
+  // Stall the consumer. Fast mode must stay bounded and retain fresh PCM.
+  Stream stream={0};
+  Playback fifo={0};
+  PcmBlock blocks[12];
+  stream.fastUDP=1;
+  stream.rate=48000;
+  stream.fifo=&fifo;
+  stream.ticket=generation;
+  fifo.capacity=12;
+  fifo.threshold=6;
+  fifo.blockFrames=192;
+  fifo.blocks=blocks;
+  pthread_mutex_init(&fifo.mutex,NULL);
+  pthread_cond_init(&fifo.changed,NULL);
+  playing=1;
+  Datagram d={0};
+  d.data=packet;
+  d.channels=d.width=2;
+  d.count=192;
+  for(int i=0;i<13;i++){
+    packet[0]=i;
+    assert(push_datagram(&stream,&d,0));
+    assert(!stream.used && fifo.count<=12);
+  }
+  assert(fifo.count==7 && fifo.queued_bytes==7*768);
+  for(int i=0;i<7;i++) assert(blocks[(fifo.head+i)%12].data[0]==6+i);
+  playing=0;
+  pthread_cond_destroy(&fifo.changed);
+  pthread_mutex_destroy(&fifo.mutex);
   int fds[2];
   assert(pipe(fds)==0);
   assert(dup2(fds[1],1)==1);

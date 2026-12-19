@@ -39,7 +39,7 @@ static NSString *ComputerName(void) {
  NSTextField *alias,*port,*volumeText,*delayText,*bufferText;
  NSSlider *volume,*delay,*bufferSize;
  NSPopUpButton *output,*mode;
- NSButton *automatic,*ipv4,*testButton;
+ NSButton *fastUDP,*automatic,*ipv4,*testButton;
  NSTask *tester;
 }
 - (void)toggle:(id)sender;
@@ -353,7 +353,7 @@ int main(int argc,char **argv){
  if(argc>1 && strcmp(argv[1],"--snow-receiver")==0){
    argv[1]=argv[0];
    meter_start();
-   fprintf(stderr,"SnowAir 0.7.5: integrated receiver, pid %d, IPv4 only %s, manual port %s, channels %s\n",
+   fprintf(stderr,"SnowAir 0.7.6: integrated receiver, pid %d, IPv4 only %s, manual port %s, channels %s\n",
      (int)getpid(),getenv("SNOW_IPV4")?"yes":"no",getenv("SNOW_MANUAL")?"yes":"no",
      getenv("SNOW_CHANNELS")?getenv("SNOW_CHANNELS"):"both");
    return run_receiver(argc-1,argv+1);

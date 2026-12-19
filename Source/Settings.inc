@@ -59,6 +59,10 @@
    [[panel contentView] addSubview:monitor];
    NSArray *names=[NSArray arrayWithObjects:@"Имя приёмника",@"Порт AirPlay",@"Аудиовыход",@"Громкость",@"Задержка",@"Режим звука",@"Буфер",nil];
    for(int i=0;i<7;i++) [self label:[names objectAtIndex:i] x:10 y:356-40*i w:145];
+   fastUDP=[self control:[NSButton class] x:44 y:418 w:420];
+   [fastUDP setButtonType:NSSwitchButton];
+   [fastUDP setTitle:@"Минимальная задержка VBAN и Scream · 24 мс"];
+   [fastUDP setToolTip:@"Стартовый буфер 24 мс вместо общего буфера. При перегрузке старый звук пропускается. Для возврата к 0.7.0 снимите галочку."];
    alias=[self control:[NSTextField class] x:166 y:360 w:300];
    [alias setToolTip:@"Оставьте пустым для имени компьютера. Длинные имена сокращаются, чтобы поместилась подпись канала."];
    port=[self control:[NSTextField class] x:166 y:320 w:92];
@@ -90,6 +94,7 @@
  NSDictionary *d=[self saved];
  [alias setStringValue:[d objectForKey:@"name"]];[[alias cell] setPlaceholderString:ComputerName()];
  [port setIntValue:[[d objectForKey:@"port"] intValue]];
+ [fastUDP setState:[[d objectForKey:@"fastUDP"] boolValue]];
  [ipv4 setState:[[d objectForKey:@"ipv4"] boolValue]];
  [automatic setState:[[d objectForKey:@"auto"] boolValue]];
  [volume setIntValue:[[d objectForKey:@"volume"] intValue]];
@@ -116,7 +121,7 @@
  if([name lengthOfBytesUsingEncoding:NSUTF8StringEncoding]>50 || (![automatic state] && ([p intValue]<1024 || [p intValue]>65535 || [p rangeOfCharacterFromSet:[[NSCharacterSet decimalDigitCharacterSet] invertedSet]].location!=NSNotFound))){
    NSRunAlertPanel(@"SnowAir",@"Имя до 50 байт UTF-8. Порт от 1024 до 65535.",@"OK",nil,nil);return nil;
  }
- return [NSDictionary dictionaryWithObjectsAndKeys:name,@"name",[NSNumber numberWithBool:[ipv4 state]],@"ipv4",[automatic state]?@"5000":[NSString stringWithFormat:@"%d",[p intValue]],@"port",[NSNumber numberWithBool:[automatic state]],@"auto",[NSNumber numberWithInt:[volume intValue]],@"volume",[NSNumber numberWithInt:[delay intValue]],@"delay",[NSNumber numberWithInt:[mode indexOfSelectedItem]],@"mode",[NSNumber numberWithInt:[bufferSize intValue]],@"bufferMs",[[output selectedItem] representedObject],@"uid",nil];
+ return [NSDictionary dictionaryWithObjectsAndKeys:name,@"name",[NSNumber numberWithBool:[fastUDP state]],@"fastUDP",[NSNumber numberWithBool:[ipv4 state]],@"ipv4",[automatic state]?@"5000":[NSString stringWithFormat:@"%d",[p intValue]],@"port",[NSNumber numberWithBool:[automatic state]],@"auto",[NSNumber numberWithInt:[volume intValue]],@"volume",[NSNumber numberWithInt:[delay intValue]],@"delay",[NSNumber numberWithInt:[mode indexOfSelectedItem]],@"mode",[NSNumber numberWithInt:[bufferSize intValue]],@"bufferMs",[[output selectedItem] representedObject],@"uid",nil];
 }
 - (void)prepare:(NSTask*)t values:(NSDictionary*)d test:(BOOL)isTest {
  [t setLaunchPath:[[NSBundle mainBundle] executablePath]];
@@ -136,6 +141,8 @@
    [prefs setObject:uid forKey:@"RendererUUID"];
  }
  [env setObject:[[self workerModes] objectAtIndex:0] forKey:@"SNOW_CHANNELS"];
+ [env removeObjectForKey:@"SNOW_FAST_UDP"];
+ if(!isTest && [[d objectForKey:@"fastUDP"] boolValue]) [env setObject:@"1" forKey:@"SNOW_FAST_UDP"];
  [env setObject:uid forKey:@"SNOW_UPNP_UUID"];
  [env setObject:[name stringByAppendingString:@" · UPnP / DLNA"] forKey:@"SNOW_UPNP_NAME"];
  [env removeObjectForKey:@"SNOW_IPV4"];

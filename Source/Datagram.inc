@@ -52,6 +52,7 @@ static int join_scream(int fd) {
 }
 
 static int push_datagram(Stream *s, Datagram *d, int silence) {
+  size_t limit=s->fastUDP ? ((Playback *)s->fifo)->blockFrames*4 : sizeof s->pcm;
   const unsigned char *p=d->data+d->width-2;
   for (int i=0;i<d->count;i++) {
     for (int c=0;c<2;c++) {
@@ -59,13 +60,13 @@ static int push_datagram(Stream *s, Datagram *d, int silence) {
       s->pcm[s->used++]=silence ? 0 : p[j];
       s->pcm[s->used++]=silence ? 0 : p[j+1];
     }
-    if (s->used==sizeof s->pcm && !submit(s)) return 0;
+    if (s->used==limit && !submit(s)) return 0;
   }
   return 1;
 }
 
 // Read the same single datagram, with the kernel arrival time if supported.
-// Never reject or reorder data based on its age.
+// The ordinary mode uses timestamps solely for diagnostics.
 static int timed_read(int fd,unsigned char *packet,size_t size,
                       struct sockaddr_in *from,double *age) {
   struct iovec data={packet,size};
@@ -99,7 +100,8 @@ int snow_udp(int vban) {
   int fd=socket(AF_INET,SOCK_DGRAM,0);
   if (fd<0) return 1;
   int enabled=1;
-  int timed=meter_fd>=0 && !setsockopt(fd,SOL_SOCKET,SO_TIMESTAMP,&enabled,sizeof enabled);
+  int fast=getenv("SNOW_FAST_UDP") && !strcmp(getenv("SNOW_FAST_UDP"),"1");
+  int timed=(fast || meter_fd>=0) && !setsockopt(fd,SOL_SOCKET,SO_TIMESTAMP,&enabled,sizeof enabled);
   int size=512*1024;
   setsockopt(fd,SOL_SOCKET,SO_RCVBUF,&size,sizeof size);
   struct sockaddr_in addr={0};
@@ -146,11 +148,21 @@ int snow_udp(int vban) {
       meter_receive(meter_kind,0,0,0,NULL,0,0,1); continue;
     }
     unsigned missed=0;
+    int stale=fast && age>40;
+    if(stale && !s.fifo){
+      if(meter_fd>=0){
+        pthread_mutex_lock(&meter_lock);
+        meters[meter_kind].stalePackets++;
+        pthread_mutex_unlock(&meter_lock);
+      }
+      continue;
+    }
     if (!s.fifo) {
       struct in_addr local;
       if (!lan(from.sin_addr,&local)) continue;
       peer=from;
       active=d;
+      s.fastUDP=fast;
       s.rate=d.rate;
       playing=1;
       s.ticket=generation;
@@ -175,17 +187,28 @@ int snow_udp(int vban) {
         }
         missed=delta-1;
         // Bound concealment even for discontinuous counters.
-        if (delta<=5)
+        if (!stale && delta<=5)
           for (unsigned i=1;i<delta;i++)
             if (!push_datagram(&s,&d,1)) return 1;
         active.seq=d.seq;
       }
     }
-    if(meter_fd>=0) meter_udp(meter_kind,age,missed<=4 ? missed : 0);
+    if(meter_fd>=0) meter_udp(meter_kind,age,!stale && missed<=4 ? missed : 0);
     last=now;
     char ip[INET_ADDRSTRLEN];
     meter_receive(meter_kind,n,d.width*8,d.channels,
                   inet_ntop(AF_INET,&from.sin_addr,ip,sizeof ip),missed,0,0);
+    // Advance the sequence even when skipping old packets so concealment
+    // cannot put the skipped time back into the stream.
+    if(stale){
+      s.used=0;
+      if(meter_fd>=0){
+        pthread_mutex_lock(&meter_lock);
+        meters[meter_kind].stalePackets++;
+        pthread_mutex_unlock(&meter_lock);
+      }
+      continue;
+    }
     if (!push_datagram(&s,&d,0)) return 1;
   }
 }

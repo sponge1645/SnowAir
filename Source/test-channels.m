@@ -64,7 +64,12 @@ int snow_receiver_main(int argc, char **argv) { abort(); }
     [self prepare:probe values:settings test:NO];
     assert([[[probe environment] objectForKey:@"SNOW_BUFFER"] intValue] == ms);
   }
+  assert(![[probe environment] objectForKey:@"SNOW_FAST_UDP"]);
+  [fastUDP setState:NSOnState];
+  [self prepare:probe values:[self values] test:NO];
+  assert([[[probe environment] objectForKey:@"SNOW_FAST_UDP"] intValue]==1);
   [self prepare:probe values:[self values] test:YES];
+  assert(![[probe environment] objectForKey:@"SNOW_FAST_UDP"]);
   assert([[[probe environment] objectForKey:@"SNOW_BUFFER"] intValue] == 150);
   [self addChannelMenu:menu];
   [self addLoginItem:menu];

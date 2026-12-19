@@ -78,3 +78,10 @@ HTTP reads are chunks, not network packets. Scream has no sequence numbers.
 VBAN sequence gaps can include reordering. AirPlay reports session counters
 and the local PCM queue excluding the RTP reserve. Idle gaps include pauses.
 A full-scale sample alone does not establish clipping or DAC behaviour.
+
+### Low latency for VBAN and Scream
+Enable **Минимальная задержка VBAN и Scream** in Settings and apply.
+This overrides the shared buffer for UDP only. The 24 ms prefill excludes
+sender and device latency. On overload the receiver skips packets older than
+40 ms where socket timestamps exist, and trims six oldest blocks when the
+12-block FIFO fills. Disable the option if audible skips occur.

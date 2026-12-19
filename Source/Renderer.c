@@ -123,7 +123,7 @@ typedef struct { int bytes; unsigned char data[4096]; } PcmBlock;
 typedef struct {
   void *fifo;
   unsigned ticket;
-  int rate, raw, ready;
+  int rate, raw, ready, fastUDP;
   unsigned char header[65536], pcm[4096];
   size_t have, used, offset;
 #ifdef __APPLE__
@@ -181,14 +181,14 @@ static int device_open(Stream *s) {
 }
 static int output(Stream *s, unsigned char *pcm, int bytes) {
   AudioQueueBufferRef b = NULL;
-  for (int i = 0; i < 600 && !cancelled(s); i++) {
+  for (int i = 0; i < (s->fastUDP ? 3000 : 600) && !cancelled(s); i++) {
     pthread_mutex_lock(&s->qlock);
     if (s->available)
       b = s->freebuf[--s->available];
     pthread_mutex_unlock(&s->qlock);
     if (b)
       break;
-    usleep(5000);
+    usleep(s->fastUDP ? 1000 : 5000);
   }
   if (!b)
     return 0;

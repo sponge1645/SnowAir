@@ -1,6 +1,6 @@
 // A bounded queue between the potentially blocking HTTP decoder and the
 // device feeder. Only the latter touches AudioQueue and applies volume.
-// Each block holds 1024 stereo frames, except the last block of a file.
+// Each block holds up to 1024 stereo frames, except the last block of a file.
 typedef struct {
   pthread_t thread;
   pthread_mutex_t mutex;
@@ -8,6 +8,7 @@ typedef struct {
   PcmBlock *blocks;
   Stream *stream;
   int count, capacity, head, done, broken, queued_bytes;
+  int blockFrames, threshold, capacityMs;
   unsigned underruns;
 } Playback;
 
@@ -49,12 +50,12 @@ static void *feed_device(void *ctx) {
       pthread_mutex_unlock(&p->mutex);
       break;
     }
-    if (!count || (waiting && !done && count < p->capacity)) {
+    if (!count || (waiting && !done && count < p->threshold)) {
       if (!waiting && !count && device_empty(s)) {
         waiting = 1;
         if (!resumed)
           p->underruns++;
-        meter_fill(meter_kind,s->rate,0,p->capacity,p->underruns);
+        meter_fill(meter_kind,s->rate,0,p->capacityMs,p->underruns);
         pthread_mutex_unlock(&p->mutex);
 #ifdef __APPLE__
         if (s->started && AudioQueuePause(s->queue) == noErr)
@@ -69,7 +70,7 @@ static void *feed_device(void *ctx) {
           pthread_cond_wait(&p->changed, &p->mutex);
         pthread_mutex_unlock(&p->mutex);
         if (!waiting)
-          usleep(4000);
+          usleep(s->fastUDP ? 1000 : 4000);
       }
       continue;
     }
@@ -94,7 +95,7 @@ static void *feed_device(void *ctx) {
       memcpy(block.data + i, &val, 2);
     }
     meter_audio(meter_kind,block.data,block.bytes/4,16,s->rate,1,
-                prefill,p->capacity*1024000LL/s->rate,p->underruns);
+                prefill,p->capacityMs,p->underruns);
     if (!output(s, block.data, block.bytes)) {
       if(meter_fd>=0 && !cancelled(s)){
         pthread_mutex_lock(&meter_lock);
@@ -135,10 +136,16 @@ static int open_output(Stream *s) {
   if (!p)
     return 0;
   p->stream = s;
-  int ms = snow_buffer_ms();
-  p->capacity = (int)(((int64_t)ms * s->rate + 1023999) / 1024000);
+  // Fast UDP starts with six ~4 ms blocks. Spare space absorbs bursts
+  // without increasing prefill. Ordinary playback retains the 1024-frame FIFO.
+  int ms = s->fastUDP ? 24 : snow_buffer_ms();
+  p->blockFrames=s->fastUDP ? (s->rate+125)/250 : 1024;
+  p->threshold=s->fastUDP ? 6 : (int)(((int64_t)ms*s->rate+1023999)/1024000);
+  p->capacity=s->fastUDP ? 12 : p->threshold;
+  p->capacityMs=(int64_t)p->capacity*p->blockFrames*1000/s->rate;
   if(meter_fd>=0){
     pthread_mutex_lock(&meter_lock);
+    meters[meter_kind].fastUDP=s->fastUDP;
     meters[meter_kind].startMs=ms;
     meters[meter_kind].completed=meters[meter_kind].aqMs=0;
     pthread_mutex_unlock(&meter_lock);
@@ -171,6 +178,21 @@ static int submit(Stream *s) {
     return 1;
   Playback *p = s->fifo;
   pthread_mutex_lock(&p->mutex);
+  // A blocked producer leaves the newest sound waiting in the kernel.
+  // Only in fast mode, catch up at whole block boundaries instead.
+  if(s->fastUDP && p->count==p->capacity){
+    int removed=p->count-p->threshold;
+    while(p->count>p->threshold){
+      p->queued_bytes-=p->blocks[p->head].bytes;
+      p->head=(p->head+1)%p->capacity;
+      p->count--;
+    }
+    if(meter_fd>=0){
+      pthread_mutex_lock(&meter_lock);
+      meters[meter_kind].trimmedBlocks+=removed;
+      pthread_mutex_unlock(&meter_lock);
+    }
+  }
   double since=0;
   while (p->count == p->capacity && !p->broken && !cancelled(s)) {
     if(meter_fd>=0 && !since) since=meter_now();
@@ -188,7 +210,7 @@ static int submit(Stream *s) {
   memcpy(block->data, s->pcm, n);
   block->bytes = n;
   p->queued_bytes += n;
-  meter_fill(meter_kind,s->rate,p->queued_bytes,p->capacity,p->underruns);
+  meter_fill(meter_kind,s->rate,p->queued_bytes,p->capacityMs,p->underruns);
   p->count++;
   pthread_cond_signal(&p->changed);
   pthread_mutex_unlock(&p->mutex);
@@ -205,7 +227,7 @@ static int finish_output(Stream *s) {
     pthread_cond_signal(&p->changed);
     pthread_mutex_unlock(&p->mutex);
     pthread_join(p->thread, NULL);
-    meter_fill(meter_kind,s->rate,0,p->capacity,p->underruns);
+    meter_fill(meter_kind,s->rate,0,p->capacityMs,p->underruns);
     ok = !p->broken;
     fprintf(stderr, "SnowAir: %s summary underruns=%u\n", !strcmp(pcm_source,"UPnP") ? "DLNA" : pcm_source, p->underruns);
     pthread_cond_destroy(&p->changed);

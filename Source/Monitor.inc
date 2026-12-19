@@ -101,7 +101,9 @@ static void caption(NSString *s,int x,int y,NSColor *color,int size) {
  if(m.kind>=SnowHTTP){
    if(m.kind>=SnowScream)
      caption(m.stamped?F(@"UDP в сокете  %.1f мс    •    пик %.1f мс",m.udpAge,m.udpPeak):@"UDP в сокете  —  нет метки времени",14,386,blue,11);
-   caption(F(@"Старт %d мс   •   Ожиданий места в PCM %llu   •   пик %.1f мс",m.startMs,m.waits,m.waitPeak),14,405,gray,11);
+   if(m.fastUDP)
+     caption(F(@"Старт 24 мс   •   Пропущено UDP %llu пак.   •   PCM %llu блок.",m.stalePackets,m.trimmedBlocks),14,405,m.stalePackets||m.trimmedBlocks?gold:gray,11);
+   else caption(F(@"Старт %d мс   •   Ожиданий места в PCM %llu   •   пик %.1f мс",m.startMs,m.waits,m.waitPeak),14,405,gray,11);
    caption(F(@"AudioQueue ≈ %d мс   •   возвращено %llu кадров",m.aqMs,m.completed),14,424,green,11);
    caption(F(@"Ошибки вывода %llu%@",m.outputErrors,m.kind==SnowVBAN?F(@"   •   Заменено тишиной %llu пак.",m.concealed):@""),14,443,m.outputErrors||m.concealed?gold:gray,11);
  } else caption(@"ЦП приёмника 100 % = одно ядро    •    Буфер без очереди ЦАП",14,388,gray,11);
