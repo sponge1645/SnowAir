@@ -1,0 +1,11 @@
+--- player.c
++++ player.c
+@@ -33,2 +33,3 @@
+ #include <fcntl.h>
++#include "../Meter.h"
+ #include <inttypes.h>
+@@ -1533,2 +1534,4 @@
+   conn->packet_count++;
++  meter_receive(1,(int)len,16,2,conn->client_ip_string,0,0,0);
++  meter_rtp(conn->missing_packets,conn->late_packets+conn->too_late_packets,conn->resend_requests);
+   conn->packet_count_since_flush++;

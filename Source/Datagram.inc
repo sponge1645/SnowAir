@@ -65,6 +65,7 @@ static int push_datagram(Stream *s, Datagram *d, int silence) {
 }
 
 int snow_udp(int vban) {
+  meter_kind=vban ? SnowVBAN : SnowScream;
   pcm_source=vban ? "VBAN" : "Scream";
   int fd=socket(AF_INET,SOCK_DGRAM,0);
   if (fd<0) return 1;
@@ -108,7 +109,10 @@ int snow_udp(int vban) {
     socklen_t len=sizeof from;
     int n=recvfrom(fd,packet,sizeof packet,0,(struct sockaddr *)&from,&len);
     Datagram d={0};
-    if (!parse_audio(&d,packet,n,vban)) continue;
+    if (!parse_audio(&d,packet,n,vban)) {
+      meter_receive(meter_kind,0,0,0,NULL,0,0,1); continue;
+    }
+    unsigned missed=0;
     if (!s.fifo) {
       struct in_addr local;
       if (!lan(from.sin_addr,&local)) continue;
@@ -133,7 +137,10 @@ int snow_udp(int vban) {
           active.width!=d.width || active.channels!=d.channels) continue;
       if (vban) {
         uint32_t delta=d.seq-active.seq;
-        if (!delta || delta>=0x80000000u) continue;
+        if (!delta || delta>=0x80000000u) {
+          meter_receive(meter_kind,0,0,0,NULL,0,1,0); continue;
+        }
+        missed=delta-1;
         // Bound concealment even for discontinuous counters.
         if (delta<=5)
           for (unsigned i=1;i<delta;i++)
@@ -142,6 +149,9 @@ int snow_udp(int vban) {
       }
     }
     last=now;
+    char ip[INET_ADDRSTRLEN];
+    meter_receive(meter_kind,n,d.width*8,d.channels,
+                  inet_ntop(AF_INET,&from.sin_addr,ip,sizeof ip),missed,0,0);
     if (!push_datagram(&s,&d,0)) return 1;
   }
 }

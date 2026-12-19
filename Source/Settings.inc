@@ -53,8 +53,10 @@
 }
 - (void)settings:(id)sender {
  if(!panel){
-   panel=[[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,490,410) styleMask:NSTitledWindowMask|NSClosableWindowMask backing:NSBackingStoreBuffered defer:NO];
+   panel=[[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,955,440) styleMask:NSTitledWindowMask|NSClosableWindowMask backing:NSBackingStoreBuffered defer:NO];
    [panel setReleasedWhenClosed:NO];[panel setTitle:@"SnowAir — Настройки"];[panel center];
+   if(!monitor) monitor=[[Monitor alloc] initWithFrame:NSMakeRect(490,15,450,410)];
+   [[panel contentView] addSubview:monitor];
    NSArray *names=[NSArray arrayWithObjects:@"Имя приёмника",@"Порт AirPlay",@"Аудиовыход",@"Громкость",@"Задержка",@"Режим звука",@"Буфер",nil];
    for(int i=0;i<7;i++) [self label:[names objectAtIndex:i] x:10 y:356-40*i w:145];
    alias=[self control:[NSTextField class] x:166 y:360 w:300];

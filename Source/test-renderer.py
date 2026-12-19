@@ -231,11 +231,13 @@ int snow_receiver_main(int argc, char **argv){
     while(getchar()!=EOF)snow_air(1);
     return 0;
 }
-int main(int argc,char **argv){return run_receiver(argc,argv);}
+#include "test-meter.inc"
+int main(int argc,char **argv){return argc==2 ? test_meter() : run_receiver(argc,argv);}
 '''
     subprocess.run(['cc','-Wno-deprecated-declarations','-Icodecs-linux','-Iffmpeg-8.1.4','-x','c','-','-x','none','-o',tmp+'/test',
         *['codecs-linux/lib'+x+'/lib'+x+'.a' for x in ('avformat','avcodec','swresample','avutil')],
         '-lcurl','-lexpat','-pthread','-lm'],input=main,check=True)
+    subprocess.run([tmp+"/test","meter"],check=True,timeout=5)
     def worker(mode, tone=False):
         env=dict(os.environ,SNOW_UPNP_UUID='01234567-0123-4123-bcde-123456789abc',SNOW_UPNP_NAME=name)
         env.pop('SNOW_TEST',None)

@@ -10,6 +10,8 @@ patch shairport-sync-5.8.2/audio_coreaudio.c < audio.patch
 patch shairport-sync-5.8.2/audio_coreaudio.c < dual.patch
 patch shairport-sync-5.8.2/audio_coreaudio.c < air-buffer.patch
 patch shairport-sync-5.8.2/player.c < air-player.patch
+patch shairport-sync-5.8.2/audio_coreaudio.c < meter-audio.patch
+patch shairport-sync-5.8.2/player.c < meter-player.patch
 export ARCH=x86_64
 bash codecs.sh "$ARCH" "$PWD/MacOSX10.6.sdk"
 bash compile

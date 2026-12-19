@@ -75,8 +75,8 @@ jobs:
 
           Snow Leopard (Intel i386/x86_64) — **$file**. Legacy unsigned build. Use only on a trusted LAN. No password.
 
-          Windows audio receivers for integer PCM. Choose a dedicated mode in Channels. Stereo 16-bit output. Tested with synthetic packets only.
+          Live audio, network, PCM buffer and CPU monitor in Settings for all four receivers. Tested with synthetic audio. Hardware playback remains unverified.
 
-          В меню «Каналы» выберите «Только Scream» (UDP 4010) или «Только VBAN» (UDP 6980). В Windows выберите устройство вывода Scream или направьте исходящий поток VoiceMeeter на IP-адрес Mac. Начните с 48 кГц, стерео 16 бит, буфер 150 мс.
+          Откройте «Настройки» во время воспроизведения. Справа видны уровни L/R, источник, графики приёма, буфера и ЦП, счётчики пропусков для VBAN и AirPlay. Подробнее в README.ru.txt.
 
           Для macOS 15 и новее выбирайте **$modern**. Закройте старую версию, перенесите приложение в Программы, запустите через Finder и разрешите локальную сеть для SnowAir Sequoia. Настройки отдельные. Для Snow Leopard используйте **$file**."

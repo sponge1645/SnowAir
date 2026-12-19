@@ -1,0 +1,19 @@
+--- audio_coreaudio.c
++++ audio_coreaudio.c
+@@ -45,2 +45,3 @@
+ #include <unistd.h>
++#include "../Meter.h"
+ #include "../Buffer.h"
+@@ -396,2 +397,12 @@
+   size_t total_bytes_to_transfer = (size_t)samples * bytes_per_frame;
++  if (sample_type==play_samples_are_timed && bytes_per_frame && frame_rate) {
++    pthread_mutex_lock(&buffer_mutex);
++    int queued=audio_occupancy*1000ULL/bytes_per_frame/frame_rate;
++    unsigned gaps=snow_gaps;
++    pthread_mutex_unlock(&buffer_mutex);
++    if(bytes_per_frame==4 || bytes_per_frame==8)
++      meter_audio(1,buf,samples,bytes_per_frame*4,frame_rate,gain,queued,
++                  config.audio_backend_buffer_desired_length*1000,gaps);
++  }
++
+   if (first_sound && buf) {

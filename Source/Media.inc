@@ -30,6 +30,9 @@ static size_t incoming(char *data, size_t unit, size_t count, void *ctx) {
     in->blocked = 1;
     return CURL_WRITEFUNC_PAUSE;
   }
+  char ip[16]={0};
+  sscanf(in->url,"http://%15[0-9.]",ip);
+  meter_receive(SnowHTTP,(int)len,0,0,ip,0,0,0);
   size_t skip = in->skip < (int64_t)len ? (size_t)in->skip : len;
   in->skip -= skip;
   memcpy(in->data + in->end, data + skip, len - skip);

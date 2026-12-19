@@ -11,6 +11,7 @@ typedef struct {
   unsigned underruns;
 } Playback;
 
+static int meter_kind=SnowHTTP;
 static const char *pcm_source = "UPnP";
 static int device_empty(Stream *s) {
 #ifdef __APPLE__
@@ -53,6 +54,7 @@ static void *feed_device(void *ctx) {
         waiting = 1;
         if (!resumed)
           p->underruns++;
+        meter_fill(meter_kind,s->rate,0,p->capacity,p->underruns);
         pthread_mutex_unlock(&p->mutex);
 #ifdef __APPLE__
         if (s->started && AudioQueuePause(s->queue) == noErr)
@@ -91,6 +93,8 @@ static void *feed_device(void *ctx) {
       val = (int16_t)(val * scale / 10000);
       memcpy(block.data + i, &val, 2);
     }
+    meter_audio(meter_kind,block.data,block.bytes/4,16,s->rate,1,
+                prefill,p->capacity*1024000LL/s->rate,p->underruns);
     if (!output(s, block.data, block.bytes)) {
       pthread_mutex_lock(&p->mutex);
       p->broken = 1;
@@ -159,6 +163,7 @@ static int submit(Stream *s) {
   memcpy(block->data, s->pcm, n);
   block->bytes = n;
   p->queued_bytes += n;
+  meter_fill(meter_kind,s->rate,p->queued_bytes,p->capacity,p->underruns);
   p->count++;
   pthread_cond_signal(&p->changed);
   pthread_mutex_unlock(&p->mutex);
@@ -175,6 +180,7 @@ static int finish_output(Stream *s) {
     pthread_cond_signal(&p->changed);
     pthread_mutex_unlock(&p->mutex);
     pthread_join(p->thread, NULL);
+    meter_fill(meter_kind,s->rate,0,p->capacity,p->underruns);
     ok = !p->broken;
     fprintf(stderr, "SnowAir: %s summary underruns=%u\n", !strcmp(pcm_source,"UPnP") ? "DLNA" : pcm_source, p->underruns);
     pthread_cond_destroy(&p->changed);

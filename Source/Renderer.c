@@ -24,8 +24,10 @@
 #endif
 
 #include "Buffer.h"
+#include <math.h>
+#include "Meter.inc"
 #define GROUP "239.255.255.250"
-#define SERVER "MacOS/10.6 UPnP/1.0 SnowAir/0.6"
+#define SERVER "MacOS/10.6 UPnP/1.0 SnowAir/0.7"
 #define SERVICE "urn:schemas-upnp-org:service:"
 #define DEVICE "urn:schemas-upnp-org:device:MediaRenderer:1"
 #define SINK                                                                   \

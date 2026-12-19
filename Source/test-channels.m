@@ -4,6 +4,7 @@
 #include "SnowAir.m"
 #undef main
 #include <assert.h>
+void meter_start(void) {}
 int snow_udp(int vban) { abort(); }
 int snow_upnp(void) { abort(); }
 int snow_receiver_main(int argc, char **argv) { abort(); }
@@ -41,6 +42,11 @@ int snow_receiver_main(int argc, char **argv) { abort(); }
   channel = [menu addItemWithTitle:@"AirPlay" action:NULL keyEquivalent:@""];
   renderer = [menu addItemWithTitle:@"DLNA" action:NULL keyEquivalent:@""];
   [self settings:nil];
+  for(int k=1;k<=4;k++) {
+    SnowMeter s={0}; s.kind=k; s.rate=48000; s.bits=16; s.samples=128;
+    s.time=s.rx=s.pcm=1; s.peak[0]=1; s.peak[1]=0.5; s.power[0]=64;
+    [monitor sample:s]; [panel display];
+  }
   [panel orderOut:nil];
   assert([bufferSize intValue] == 350);
   [mode selectItemAtIndex:3];

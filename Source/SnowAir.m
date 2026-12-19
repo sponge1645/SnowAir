@@ -18,6 +18,7 @@ static NSString *ComputerName(void) {
 #include "Status.inc"
 #include "Login.inc"
 #include "Buffer.h"
+#include "Monitor.inc"
 @interface Controller : NSObject <NSApplicationDelegate, NSNetServiceBrowserDelegate, NSMenuDelegate> {
  NSStatusItem *item;
  NSMenu *channelMenu;
@@ -27,6 +28,11 @@ static NSString *ComputerName(void) {
  BOOL stopping, restart, showNetwork;
  NSNetServiceBrowser *browser;
  NSWindow *panel;
+ Monitor *monitor;
+ NSPipe *meterPipe;
+ NSTimer *meterTimer;
+ SnowMeter pending;
+ size_t received;
  NSTextField *alias,*port,*volumeText,*delayText,*bufferText;
  NSSlider *volume,*delay,*bufferSize;
  NSPopUpButton *output,*mode;
@@ -78,6 +84,24 @@ static NSString *ComputerName(void) {
 }
 #include "Settings.inc"
 #include "Network.inc"
+- (void)pollMeter:(NSTimer *)timer {
+ if(!meterPipe) return;
+ int fd=[[meterPipe fileHandleForReading] fileDescriptor];
+ for(int i=0;i<32;i++){
+   ssize_t count=read(fd,(char*)&pending+received,sizeof pending-received);
+   if(count<=0) break;
+   received+=count;
+   if(received==sizeof pending){
+     if(pending.kind>=0 && pending.kind<=4) [monitor sample:pending];
+     received=0;
+   }
+ }
+}
+- (void)stopMeter {
+ [meterTimer invalidate]; meterTimer=nil;
+ [meterPipe release]; meterPipe=nil; received=0;
+ [monitor reset:NO];
+}
 - (void)ended:(NSNotification *)note {
  if ([note object]==tester) {
    int status=[tester terminationStatus];[tester release];tester=nil;
@@ -86,6 +110,7 @@ static NSString *ComputerName(void) {
    return;
  }
  if ([note object]!=task) return;
+ [self stopMeter];
  [item setTitle:stopping ? @" ○" : @" !"];
  [button setTitle:@"Запустить приёмник"];
  [button setEnabled:YES];
@@ -106,13 +131,22 @@ static NSString *ComputerName(void) {
  networkMode=[[NSString alloc] initWithFormat:@"%@ · %@",[[settings objectForKey:@"ipv4"] boolValue]?@"IPv4":@"IPv4/IPv6",[[settings objectForKey:@"auto"] boolValue]?@"авто":[settings objectForKey:@"port"]];
  [[NSFileManager defaultManager] createFileAtPath:logPath contents:nil attributes:nil];
  NSFileHandle *log=[NSFileHandle fileHandleForWritingAtPath:logPath];
- if(log){[task setStandardError:log]; [task setStandardOutput:log];}
+ if(log) [task setStandardError:log];
+ meterPipe=[[NSPipe alloc] init];
+ fcntl([[meterPipe fileHandleForReading] fileDescriptor],F_SETFL,O_NONBLOCK);
+ [task setStandardOutput:meterPipe];
+ NSMutableDictionary *env=[NSMutableDictionary dictionaryWithDictionary:[task environment]];
+ [env setObject:@"1" forKey:@"SNOW_METER"];
+ [task setEnvironment:env];
+ if(!monitor) monitor=[[Monitor alloc] initWithFrame:NSMakeRect(490,15,450,410)];
+ [monitor reset:YES];
  @try {
    [task launch];
+   meterTimer=[NSTimer scheduledTimerWithTimeInterval:0.1 target:self selector:@selector(pollMeter:) userInfo:nil repeats:YES];
    [item setTitle:@""];
    [button setTitle:@"Остановить приёмник"];
  } @catch(NSException *ex){
-   [task release]; task=nil; [item setTitle:@" !"];
+   [self stopMeter]; [task release]; task=nil; [item setTitle:@" !"];
    NSRunAlertPanel(@"SnowAir",@"%@",@"OK",nil,nil,[ex reason]);
  }
  [log closeFile];
@@ -240,7 +274,8 @@ int main(int argc,char **argv){
  // handlers, exit hooks and audio threads isolated from the Cocoa event loop.
  if(argc>1 && strcmp(argv[1],"--snow-receiver")==0){
    argv[1]=argv[0];
-   fprintf(stderr,"SnowAir 0.6.0: integrated receiver, pid %d, IPv4 only %s, manual port %s, channels %s\n",
+   meter_start();
+   fprintf(stderr,"SnowAir 0.7.0: integrated receiver, pid %d, IPv4 only %s, manual port %s, channels %s\n",
      (int)getpid(),getenv("SNOW_IPV4")?"yes":"no",getenv("SNOW_MANUAL")?"yes":"no",
      getenv("SNOW_CHANNELS")?getenv("SNOW_CHANNELS"):"both");
    return run_receiver(argc-1,argv+1);

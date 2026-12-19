@@ -67,3 +67,14 @@ Finder starts the receiver as a separate process using the same SnowAir executab
 SNOW_IPV4=1 /Applications/SnowAir.app/Contents/MacOS/SnowAir --snow-receiver -a "SnowAir Test" -p 4444 -vv
 SNOW_IPV4=1 /Applications/SnowAir.app/Contents/MacOS/SnowAir.receiver -a "SnowAir Test" -p 4444 -vv
 ```
+
+### Live monitor
+
+Open Settings during playback. The panel shows producer-side stereo peak/RMS,
+full-scale sample count, source, traffic, PCM queue, output starvation and
+receiver CPU (100% per core) alongside total host load. Each graph scales
+independently over about one minute. In dual mode the latest active source wins.
+HTTP reads are chunks, not network packets. Scream has no sequence numbers.
+VBAN sequence gaps can include reordering. AirPlay reports session counters
+and the local PCM queue excluding the RTP reserve. Idle gaps include pauses.
+A full-scale sample alone does not establish clipping or DAC behaviour.
