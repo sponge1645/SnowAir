@@ -18,6 +18,7 @@ static double meter_now(void) {
   return t.tv_sec+t.tv_usec*1e-6;
 #endif
 }
+#include "Probe.inc"
 void meter_receive(int kind,int bytes,int bits,int channels,const char *peer,
                    unsigned missed,unsigned late,unsigned bad) {
   if (meter_fd<0) return;
@@ -51,6 +52,7 @@ void meter_rtp(uint64_t missing,uint64_t late,uint64_t retries) {
 void meter_audio(int kind,const void *data,int frames,int bits,int rate,
                  double gain,int queued,int target,unsigned gaps) {
   if (meter_fd<0 || !data || frames<=0) return;
+  meter_probe(kind,1,data,frames,bits/8,2,0,gain);
   double peak[2]={0},power[2]={0};
   unsigned rails=0;
   for (int i=0;i<frames*2;i++) {
@@ -113,13 +115,19 @@ static void *meter_report(void *unused) {
     for(int i=1;i<=4;i++)
       if(meters[i].kind && (!k || fmax(meters[i].pcm,meters[i].rx)>
                                     fmax(meters[k].pcm,meters[k].rx))) k=i;
-    SnowMeter m=meters[k];
+    SnowMeter snapshot[5];
+    memcpy(snapshot,meters,sizeof snapshot);
     for(int i=1;i<=4;i++) {
       meters[i].samples=0;
       meters[i].gap=0;
       for(int c=0;c<2;c++) meters[i].peak[c]=meters[i].power[c]=0;
     }
     pthread_mutex_unlock(&meter_lock);
+    for(int i=1;i<=4;i++) if(snapshot[i].kind){
+      snapshot[i].time=now;
+      probe_report(&snapshot[i]);
+    }
+    SnowMeter m=snapshot[k];
     m.time=now;
     m.system=system;
     m.cpu=last && now>last ? 100*(cpu-prev)/(now-last) : 0;

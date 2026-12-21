@@ -196,6 +196,7 @@ int snow_udp(int vban) {
         active.seq=d.seq;
       }
     }
+    meter_probe(meter_kind,0,d.data,d.count,d.width,d.channels,0,1);
     if(meter_fd>=0) meter_udp(meter_kind,age,!stale && missed<=4 ? missed : 0);
     last=now;
     char ip[INET_ADDRSTRLEN];

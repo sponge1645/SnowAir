@@ -10,9 +10,12 @@ typedef struct {
   uint64_t completed, waits, concealed, outputErrors;
   uint64_t stalePackets, trimmedBlocks;
   int fastUDP, stamped, aqMs, startMs;
+  uint64_t clips[2], spikes[2];
+  unsigned warning;
   char peer[48];
 } SnowMeter;
 enum { SnowAirPlay=1, SnowHTTP, SnowScream, SnowVBAN };
+void meter_probe(int kind,int out,const void *pcm,int frames,int width,int channels,int bigEndian,double gain);
 void meter_start(void);
 void meter_receive(int kind,int bytes,int bits,int channels,const char *peer,
                    unsigned missed,unsigned late,unsigned bad);

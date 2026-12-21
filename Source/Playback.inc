@@ -88,6 +88,7 @@ static void *feed_device(void *ctx) {
       waiting = 0;
     }
     resumed = 0;
+    if(meter_kind==SnowHTTP) meter_probe(SnowHTTP,0,block.data,block.bytes/4,2,2,s->raw,1);
     for (int i = 0; i < block.bytes; i += 2) {
       int16_t val =
           (int16_t)(block.data[i + s->raw] | block.data[i + 1 - s->raw] << 8);

@@ -75,8 +75,8 @@ jobs:
 
           Snow Leopard (Intel i386/x86_64) — **$file**. Legacy unsigned build. Use only on a trusted LAN. No password.
 
-          Separate interface selection for AirPlay, DLNA, VBAN and Scream. Manual selection uses IPv4. The default remains automatic.
+          Live input and pre-CoreAudio anomaly counters for all four protocols. Heuristic warnings only. No audio recording.
 
-          Вверху настроек выберите сеть для каждого протокола и нажмите «Применить». Например, Wi-Fi для AirPlay и Ethernet для VBAN. После смены IP нажмите «Применить» повторно.
+          Монитор отмечает серии пиков и одиночные импульсы на входе и перед CoreAudio. Журнал содержит время и тип событий. Аналоговый выход ЦАП не измеряется.
 
           Для macOS 15 и новее выбирайте **$modern**. Закройте старую версию, перенесите приложение в Программы, запустите через Finder и разрешите локальную сеть для SnowAir Sequoia. Настройки отдельные. Для Snow Leopard используйте **$file**."

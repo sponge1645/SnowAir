@@ -185,7 +185,7 @@ static const char *routeKeys[]={"SNOW_IF_AIRPLAY","SNOW_IF_DLNA","SNOW_IF_VBAN",
  NSFileHandle *log=[NSFileHandle fileHandleForWritingAtPath:logPath];
  meterPipe=[[NSPipe alloc] init];
  fcntl([[meterPipe fileHandleForReading] fileDescriptor],F_SETFL,O_NONBLOCK);
- if(!monitor) monitor=[[Monitor alloc] initWithFrame:NSMakeRect(490,15,450,470)];
+ if(!monitor) monitor=[[Monitor alloc] initWithFrame:NSMakeRect(490,15,450,532)];
  [monitor reset:YES];
  [item setTitle:@""];
  // Share the write handle explicitly. Each atomic record fits in PIPE_BUF.
@@ -356,7 +356,7 @@ int main(int argc,char **argv){
  if(argc>1 && strcmp(argv[1],"--snow-receiver")==0){
    argv[1]=argv[0];
    meter_start();
-   fprintf(stderr,"SnowAir 0.7.7: integrated receiver, pid %d, IPv4 only %s, manual port %s, channels %s\n",
+   fprintf(stderr,"SnowAir 0.7.8: integrated receiver, pid %d, IPv4 only %s, manual port %s, channels %s\n",
      (int)getpid(),getenv("SNOW_IPV4")?"yes":"no",getenv("SNOW_MANUAL")?"yes":"no",
      getenv("SNOW_CHANNELS")?getenv("SNOW_CHANNELS"):"both");
    return run_receiver(argc-1,argv+1);

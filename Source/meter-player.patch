@@ -9,3 +9,9 @@
 +  meter_receive(1,(int)len,16,2,conn->client_ip_string,0,0,0);
 +  meter_rtp(conn->missing_packets,conn->late_packets+conn->too_late_packets,conn->resend_requests);
    conn->packet_count_since_flush++;
+@@ -3944,2 +3947,5 @@
++            meter_probe(SnowAirPlay,0,inframe->data,inframe->length,
++                        conn->input_bit_depth/8,conn->input_num_channels,0,1);
++
+             if (conn->input_num_channels == 2) {
+               // if (0) {

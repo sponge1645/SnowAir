@@ -107,6 +107,16 @@ static void caption(NSString *s,int x,int y,NSColor *color,int size) {
    caption(F(@"AudioQueue ≈ %d мс   •   возвращено %llu кадров",m.aqMs,m.completed),14,424,green,11);
    caption(F(@"Ошибки вывода %llu%@",m.outputErrors,m.kind==SnowVBAN?F(@"   •   Заменено тишиной %llu пак.",m.concealed):@""),14,443,m.outputErrors||m.concealed?gold:gray,11);
  } else caption(@"ЦП приёмника 100 % = одно ядро    •    Буфер без очереди ЦАП",14,388,gray,11);
+ if(m.kind){
+   caption(F(@"Вход PCM     •    серии у предела %llu     •    импульсы %llu",m.clips[0],m.spikes[0]),14,464,m.warning&1?gold:gray,11);
+   caption(F(@"До CoreAudio    •    серии у предела %llu     •    импульсы %llu",m.clips[1],m.spikes[1]),14,483,m.warning&2?gold:gray,11);
+   NSString *hint=m.warning&8?@"Сбой вывода или нехватка данных":
+      m.warning&4?@"Проверьте пропуски пакетов и буфер":
+      m.warning&1?@"Возможное искажение на входе":
+      m.warning&2?@"Возможное искажение перед CoreAudio":
+      audio?@"За 5 с признаков искажений не обнаружено":@"Ожидание звука";
+   caption(hint,14,503,m.warning?gold:gray,12);
+ }
  #undef F
 }
 @end

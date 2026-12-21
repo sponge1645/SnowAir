@@ -101,15 +101,15 @@
 }
 - (void)settings:(id)sender {
  if(!panel){
-   panel=[[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,955,583) styleMask:NSTitledWindowMask|NSClosableWindowMask backing:NSBackingStoreBuffered defer:NO];
+   panel=[[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,955,645) styleMask:NSTitledWindowMask|NSClosableWindowMask backing:NSBackingStoreBuffered defer:NO];
    [panel setReleasedWhenClosed:NO];[panel setTitle:@"SnowAir — Настройки"];[panel center];
-   if(!monitor) monitor=[[Monitor alloc] initWithFrame:NSMakeRect(490,15,450,470)];
+   if(!monitor) monitor=[[Monitor alloc] initWithFrame:NSMakeRect(490,15,450,532)];
    [[panel contentView] addSubview:monitor];
    NSArray *names=[NSArray arrayWithObjects:@"Имя приёмника",@"Порт AirPlay",@"Аудиовыход",@"Громкость",@"Задержка",@"Режим звука",@"Буфер",nil];
    for(int i=0;i<7;i++) [self label:[names objectAtIndex:i] x:10 y:356-40*i w:145];
    NSArray *protocols=[NSArray arrayWithObjects:@"AirPlay",@"UPnP / DLNA",@"VBAN",@"Scream",nil];
    for(int k=0;k<4;k++){
-     int x=(k%2)*470,y=539-36*(k/2);
+     int x=(k%2)*470,y=601-36*(k/2);
      [self label:[protocols objectAtIndex:k] x:x+8 y:y-4 w:109];
      routes[k]=[self control:[NSPopUpButton class] x:x+124 y:y w:340];
      [routes[k] setToolTip:@"Сетевой интерфейс для этого канала. Ручной выбор использует IPv4 без перехода на другую сеть."];

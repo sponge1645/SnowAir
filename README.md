@@ -92,3 +92,10 @@ Scream interfaces independently. Automatic retains the original behavior.
 Manual selections use IPv4 and persist by BSD name. Apply again after a DHCP
 change or reconnect. For direct Ethernet use a different subnet from Wi-Fi
 and send VBAN to the Mac's Ethernet address, port 6980.
+
+### Live artifact hints
+The monitor compares input PCM with software output before CoreAudio for
+all four transports. It flags sustained near-full-scale runs and isolated
+impulses for five seconds. Check SnowAir diagnostic lines in SnowAir.log
+for timestamps and cumulative totals. These are heuristics. No audio is
+recorded and hardware output cannot be assessed from software samples alone.

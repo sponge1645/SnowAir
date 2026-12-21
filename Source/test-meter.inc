@@ -1,6 +1,35 @@
 // Test the private IPC with full-scale left and half-scale right PCM.
 #include <assert.h>
 static int test_meter(void) {
+  // Exercise transport taps, gain, endianness and a split transient.
+  meter_fd=2;
+  for(int k=1;k<=4;k++){
+    int16_t clean[128];
+    for(int i=0;i<128;i++) clean[i]=12000*sin(i*.04);
+    meter_probe(k,0,clean,64,2,2,0,1);
+    assert(!meters[k].clips[0] && !meters[k].spikes[0]);
+    unsigned char pulse[]={0,0,0,0,0,96,0,0,0};
+    meter_probe(k,0,pulse,2,3,1,0,1);
+    meter_probe(k,0,pulse+6,1,3,1,0,1);
+    assert(meters[k].spikes[0]==1);
+    unsigned char hot[]={127,255,127,255,127,255,127,255};
+    meter_probe(k,0,hot,4,2,1,1,1);
+    meter_probe(k,1,hot,4,2,1,1,.5);
+    assert(meters[k].clips[0]==1 && !meters[k].clips[1]);
+    int32_t burst[]={0,INT32_MAX,0};
+    meter_probe(k,1,burst,3,4,1,0,1);
+    assert(meters[k].spikes[1]==1);
+    SnowMeter sample=meters[k];
+    sample.kind=k; sample.time=10;
+    probe_report(&sample);
+    assert(sample.warning==3);
+    sample.time+=6;
+    probe_report(&sample);
+    assert(!sample.warning);
+  }
+  meter_fd=-1;
+  memset(meters,0,sizeof meters);
+  memset(probes,0,sizeof probes);
   // Same payload and order with ancillary timestamps enabled.
   int fd=socket(AF_INET,SOCK_DGRAM,0), enable=1;
   struct sockaddr_in addr={0},from={0};
