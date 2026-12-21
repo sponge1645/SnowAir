@@ -25,10 +25,13 @@ static void sa_capture(void *ctx,AudioQueueRef aq,AudioQueueBufferRef buf,const 
 }
 @interface SASender : NSObject <NSWindowDelegate> {
  @public NSWindow *window; NSPopUpButton *input,*kind; NSTextField *host,*port,*status;
+ NSPopUpButton *destinations;NSButton *refresh;
+ NSNetServiceBrowser *finder;NSMutableArray *resolving;int generation;
  NSButton *button; SAQueue queue; BOOL running;
 }
 -(void)halt;
 @end
+#include "SendSearch.inc"
 @implementation SASender
 -(id)add:(Class)cls text:(NSString*)str x:(int)x y:(int)y w:(int)w {
  NSControl *v=[[[cls alloc] initWithFrame:NSMakeRect(x,y,w,26)] autorelease];
@@ -40,21 +43,30 @@ static void sa_capture(void *ctx,AudioQueueRef aq,AudioQueueBufferRef buf,const 
 }
 -(void)change:(id)sender{
  int mode=(int)[kind indexOfSelectedItem];
+ [host setStringValue:@""];[self search:nil];
  [port setEnabled:mode!=2];[port setStringValue:mode==2?@"SSDP":mode?@"5000":@"6980"];
 }
 -(id)init {
  if((self=[super init])){
-  window=[[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,500,302) styleMask:NSTitledWindowMask|NSClosableWindowMask backing:NSBackingStoreBuffered defer:NO];
+  window=[[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,500,352) styleMask:NSTitledWindowMask|NSClosableWindowMask backing:NSBackingStoreBuffered defer:NO];
   [window setReleasedWhenClosed:NO];[window setDelegate:self];[window setTitle:@"SnowAir — Передатчик"];[window center];
-  [self add:[NSTextField class] text:@"Аудиовход" x:18 y:252 w:110];
-  input=[self add:[NSPopUpButton class] text:nil x:135 y:254 w:346];
-  [self add:[NSTextField class] text:@"Протокол" x:18 y:212 w:110];
-  kind=[self add:[NSPopUpButton class] text:nil x:135 y:214 w:346];
+  [self add:[NSTextField class] text:@"Аудиовход" x:18 y:302 w:110];
+  input=[self add:[NSPopUpButton class] text:nil x:135 y:304 w:346];
+  [self add:[NSTextField class] text:@"Протокол" x:18 y:262 w:110];
+  kind=[self add:[NSPopUpButton class] text:nil x:135 y:264 w:346];
   [kind addItemsWithTitles:[NSArray arrayWithObjects:@"VBAN · Stream1 · 48 кГц",@"AirPlay 1 · L16 · 44,1 кГц",@"DLNA / UPnP · L16 · 44,1 кГц",nil]];
   [kind setTarget:self];[kind setAction:@selector(change:)];
+  resolving=[[NSMutableArray alloc] init];
+  [self add:[NSTextField class] text:@"Приёмник" x:18 y:219 w:110];
+  destinations=[self add:[NSPopUpButton class] text:nil x:135 y:221 w:254];
+  [destinations setTarget:self];[destinations setAction:@selector(pick:)];
+  refresh=[self add:[NSButton class] text:nil x:390 y:221 w:91];
+  [refresh setTitle:@"Обновить"];[refresh setBezelStyle:NSRoundedBezelStyle];
+  [refresh setTarget:self];[refresh setAction:@selector(search:)];
   [self add:[NSTextField class] text:@"IPv4 и порт" x:18 y:172 w:110];
   host=[self add:[NSTextField class] text:@"" x:135 y:174 w:247];
   port=[self add:[NSTextField class] text:@"6980" x:390 y:174 w:90];
+  [host setDelegate:(id)self];[port setDelegate:(id)self];
   [self add:[NSTextField class] text:@"Для системного звука выберите Soundflower (2ch) здесь" x:18 y:133 w:470];
   [self add:[NSTextField class] text:@"и в настройках вывода Mac. Передача без шифрования." x:18 y:112 w:470];
   status=[self add:[NSTextField class] text:@"Укажите адрес устройства в локальной сети." x:18 y:73 w:470];
@@ -63,9 +75,10 @@ static void sa_capture(void *ctx,AudioQueueRef aq,AudioQueueBufferRef buf,const 
  }
  return self;
 }
--(void)halt {queue.stop=1;}
+-(void)halt {[self cancelSearch];queue.stop=1;}
 -(void)windowWillClose:(NSNotification*)n{[self halt];}
 -(void)finish:(NSString*)text{
+ [refresh setEnabled:YES];[destinations setEnabled:YES];
  running=NO;[status setStringValue:text];[button setTitle:@"Передавать"];
  [input setEnabled:YES];[kind setEnabled:YES];[host setEnabled:YES];[port setEnabled:[kind indexOfSelectedItem]!=2];
 }
@@ -81,6 +94,7 @@ static void sa_capture(void *ctx,AudioQueueRef aq,AudioQueueBufferRef buf,const 
  if([kind indexOfSelectedItem]!=2 && (p<1||p>65535)){[status setStringValue:@"Проверьте порт."];return;}
  NSString *uid=[[input selectedItem] representedObject];
  if(!uid){[status setStringValue:@"Нет доступных аудиовходов."];return;}
+ [self cancelSearch];[refresh setEnabled:NO];[destinations setEnabled:NO];
  memset(&queue,0,sizeof queue);running=YES;
  [status setStringValue:@"Подключение…"];[button setTitle:@"Остановить"];
  [input setEnabled:NO];[kind setEnabled:NO];[host setEnabled:NO];[port setEnabled:NO];

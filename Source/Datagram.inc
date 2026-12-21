@@ -94,6 +94,7 @@ static int timed_read(int fd,unsigned char *packet,size_t size,
   return n;
 }
 
+#include "VbanDiscovery.inc"
 int snow_udp(int vban) {
   meter_kind=vban ? SnowVBAN : SnowScream;
   pcm_source=vban ? "VBAN" : "Scream";
@@ -118,6 +119,7 @@ int snow_udp(int vban) {
   if (!vban && !join_scream(fd))
     fprintf(stderr,"SnowAir: Scream multicast unavailable, unicast only\n");
   fprintf(stderr,"SnowAir: %s ready UDP %d\n",vban?"VBAN":"Scream",ntohs(addr.sin_port));
+  if(vban){pthread_t t;if(!pthread_create(&t,NULL,snow_vban_discovery,NULL))pthread_detach(t);}
   snow_audio_priority("UDP input");
   Stream s={0};
   Datagram active={0};

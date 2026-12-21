@@ -60,6 +60,7 @@ static const char *routeKeys[]={"SNOW_IF_AIRPLAY","SNOW_IF_DLNA","SNOW_IF_VBAN",
     if([old isEqual:[pair objectAtIndex:1]] || (!old && [[pair objectAtIndex:0] hasPrefix:@"Soundflower (2ch)"])) [transmitter->input selectItem:[transmitter->input lastItem]];
    }
    [old release];
+   [transmitter search:nil];
  }
  [NSApp activateIgnoringOtherApps:YES];[transmitter->window makeKeyAndOrderFront:nil];
 }
@@ -374,7 +375,7 @@ int main(int argc,char **argv){
  if(argc>1 && strcmp(argv[1],"--snow-receiver")==0){
    argv[1]=argv[0];
    meter_start();
-   fprintf(stderr,"SnowAir 0.8.0: integrated receiver, pid %d, IPv4 only %s, manual port %s, channels %s\n",
+   fprintf(stderr,"SnowAir 0.8.1: integrated receiver, pid %d, IPv4 only %s, manual port %s, channels %s\n",
      (int)getpid(),getenv("SNOW_IPV4")?"yes":"no",getenv("SNOW_MANUAL")?"yes":"no",
      getenv("SNOW_CHANNELS")?getenv("SNOW_CHANNELS"):"both");
    return run_receiver(argc-1,argv+1);

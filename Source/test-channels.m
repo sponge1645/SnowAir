@@ -44,6 +44,18 @@ int snow_receiver_main(int argc, char **argv) { abort(); }
   [menu setAutoenablesItems:NO];
   channel = [menu addItemWithTitle:@"AirPlay" action:NULL keyEquivalent:@""];
   renderer = [menu addItemWithTitle:@"DLNA" action:NULL keyEquivalent:@""];
+  SASender *tx=[[[SASender alloc] init] autorelease];
+  [tx->destinations addItemWithTitle:@"Вручную по IP"];
+  [tx->kind selectItemAtIndex:1];
+  NSArray *item=@[@0,@"192.168.50.2",@5002,@"Studio"];
+  [tx found:item]; [tx found:item];
+  assert([tx->destinations numberOfItems]==2);
+  [tx->destinations selectItemAtIndex:1];[tx pick:nil];
+  assert([[tx->host stringValue] isEqual:@"192.168.50.2"] && [tx->port intValue]==5002);
+  [tx cancelSearch]; [tx found:@[@0,@"192.168.50.3",@5000,@"Late"]];
+  assert([tx->destinations numberOfItems]==2);
+  [tx->destinations selectItemAtIndex:0];[tx pick:nil];
+  assert(![[tx->host stringValue] length] && [tx->port intValue]==5000);
   [self settings:nil];
   for(int k=1;k<=4;k++) {
     SnowMeter s={0}; s.kind=k; s.rate=48000; s.bits=16; s.samples=128;
