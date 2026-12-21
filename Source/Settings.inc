@@ -1,4 +1,4 @@
-- (NSArray *)outputs {
+- (NSArray *)devicesForScope:(AudioObjectPropertyScope)scope {
  NSMutableArray *list=[NSMutableArray array];
  AudioObjectPropertyAddress a={kAudioHardwarePropertyDevices,kAudioObjectPropertyScopeGlobal,0};
  UInt32 size=0;
@@ -7,7 +7,7 @@
  if(ids && !AudioObjectGetPropertyData(kAudioObjectSystemObject,&a,0,NULL,&size,ids)){
    for(UInt32 i=0;i<size/sizeof(*ids);i++){
      UInt32 n=0;
-     AudioObjectPropertyAddress streams={kAudioDevicePropertyStreams,kAudioDevicePropertyScopeOutput,0};
+     AudioObjectPropertyAddress streams={kAudioDevicePropertyStreams,scope,0};
      if(AudioObjectGetPropertyDataSize(ids[i],&streams,0,NULL,&n)||!n) continue;
      CFStringRef uid=NULL,title=NULL;
      a.mSelector=kAudioDevicePropertyDeviceUID; n=sizeof(uid);
@@ -159,7 +159,7 @@
  int ms=[[d objectForKey:@"bufferMs"] intValue];
  [bufferSize setIntValue:ms>=100 && ms<=3000 ? ms : snow_preset((int)[mode indexOfSelectedItem])];
  [output removeAllItems];[output addItemWithTitle:@"Системный выход"];[[output lastItem] setRepresentedObject:@""];
- for(NSArray *pair in [self outputs]){
+ for(NSArray *pair in [self devicesForScope:kAudioDevicePropertyScopeOutput]){
    NSMenuItem *m=[[[NSMenuItem alloc] initWithTitle:[pair objectAtIndex:0] action:NULL keyEquivalent:@""] autorelease];
    [m setRepresentedObject:[pair objectAtIndex:1]];[[output menu] addItem:m];
    if([[m representedObject] isEqual:[d objectForKey:@"uid"]]) [output selectItem:m];

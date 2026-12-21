@@ -21,8 +21,10 @@ static const char *routeKeys[]={"SNOW_IF_AIRPLAY","SNOW_IF_DLNA","SNOW_IF_VBAN",
 #include "Login.inc"
 #include "Buffer.h"
 #include "Monitor.inc"
+#include "SendPanel.inc"
 @interface Controller : NSObject <NSApplicationDelegate, NSNetServiceBrowserDelegate, NSMenuDelegate> {
  NSStatusItem *item;
+ SASender *transmitter;
  NSMenu *channelMenu;
  NSMenuItem *loginItem, *button, *heading, *channel, *renderer;
  NSMutableDictionary *workers;
@@ -47,6 +49,20 @@ static const char *routeKeys[]={"SNOW_IF_AIRPLAY","SNOW_IF_DLNA","SNOW_IF_VBAN",
 - (void)toggle:(id)sender;
 @end
 @implementation Controller
+- (void)showSender:(id)sender {
+ if(!transmitter) transmitter=[[SASender alloc] init];
+ if(!transmitter->running){
+   NSString *old=[[[transmitter->input selectedItem] representedObject] retain];
+   [transmitter->input removeAllItems];
+   for(NSArray *pair in [self devicesForScope:kAudioDevicePropertyScopeInput]){
+    [transmitter->input addItemWithTitle:[pair objectAtIndex:0]];
+    [[transmitter->input lastItem] setRepresentedObject:[pair objectAtIndex:1]];
+    if([old isEqual:[pair objectAtIndex:1]] || (!old && [[pair objectAtIndex:0] hasPrefix:@"Soundflower (2ch)"])) [transmitter->input selectItem:[transmitter->input lastItem]];
+   }
+   [old release];
+ }
+ [NSApp activateIgnoringOtherApps:YES];[transmitter->window makeKeyAndOrderFront:nil];
+}
 - (NSArray *)channels {
  NSString *value=[[NSUserDefaults standardUserDefaults] stringForKey:@"SnowChannels"];
  NSArray *saved=[value componentsSeparatedByString:@","];
@@ -331,6 +347,7 @@ static const char *routeKeys[]={"SNOW_IF_AIRPLAY","SNOW_IF_DLNA","SNOW_IF_VBAN",
  [menu addItem:[NSMenuItem separatorItem]];
  [self addChannelMenu:menu];
  [self addLoginItem:menu];
+ [[menu addItemWithTitle:@"Передатчик…" action:@selector(showSender:) keyEquivalent:@"t"] setTarget:self];
  [[menu addItemWithTitle:@"Настройки…" action:@selector(settings:) keyEquivalent:@","] setTarget:self];
  button=[menu addItemWithTitle:@"Запустить приёмник" action:@selector(toggle:) keyEquivalent:@""];
  [button setTarget:self];
@@ -344,6 +361,7 @@ static const char *routeKeys[]={"SNOW_IF_AIRPLAY","SNOW_IF_DLNA","SNOW_IF_VBAN",
  [self toggle:nil];
 }
 - (void)applicationWillTerminate:(NSNotification *)note {
+ [transmitter halt];
  [self stopBrowse];
  restart=NO; if([tester isRunning]) [tester terminate];
  [self terminateWorkers];
@@ -356,7 +374,7 @@ int main(int argc,char **argv){
  if(argc>1 && strcmp(argv[1],"--snow-receiver")==0){
    argv[1]=argv[0];
    meter_start();
-   fprintf(stderr,"SnowAir 0.7.8: integrated receiver, pid %d, IPv4 only %s, manual port %s, channels %s\n",
+   fprintf(stderr,"SnowAir 0.8.0: integrated receiver, pid %d, IPv4 only %s, manual port %s, channels %s\n",
      (int)getpid(),getenv("SNOW_IPV4")?"yes":"no",getenv("SNOW_MANUAL")?"yes":"no",
      getenv("SNOW_CHANNELS")?getenv("SNOW_CHANNELS"):"both");
    return run_receiver(argc-1,argv+1);

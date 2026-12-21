@@ -1,5 +1,7 @@
 # SnowAir
 
+Experimental **Передатчик…** sends a selected Core Audio input to one private IPv4 destination via VBAN Stream1, classic unencrypted RAOP L16 or UPnP AVTransport with live HTTP L16. System audio requires a separate loopback driver. Use a trusted LAN. See README.ru.txt.
+
 SnowAir receives audio over **AirPlay 1** and **UPnP AV / DLNA**. Both start by default. For example, a Mac named Studio advertises `Studio · AirPlay` and `Studio · UPnP / DLNA`. The menu shows each channel's status. Check individual protocols in **Каналы**. At least one stays selected. The choice persists across launches. Switching interrupts playback and restarts a running receiver. Refresh the device list if the sender cached the previous service. The selected output and master volume apply to both channels. AirPlay takes priority and stops UPnP playback. Disconnect AirPlay before starting a new UPnP stream.
 
 On Windows, try [Stream To Speaker](https://github.com/Mihonarium/StreamToSpeaker) on the same IPv4 subnet. Choose the UPnP entry to stream system audio. Allow local connections on both computers. SSDP uses UDP 1900 and the receiver picks an available HTTP port. The port, delay and IPv4-only settings in SnowAir apply to AirPlay.

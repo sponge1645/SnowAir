@@ -37,7 +37,7 @@ jobs:
       - name: Exercise the channel menu across independent app launches
         working-directory: Source
         run: |
-          xcrun clang -DSNOW_MODERN=1 -framework ServiceManagement -Wno-deprecated-declarations test-channels.m -o SnowAirMenuTest -framework Cocoa -framework CoreAudio -framework SystemConfiguration
+          xcrun clang -DSNOW_MODERN=1 -framework ServiceManagement -Wno-deprecated-declarations test-channels.m -o SnowAirMenuTest -framework Cocoa -framework CoreAudio -framework SystemConfiguration -framework AudioToolbox -lcurl
           ./SnowAirMenuTest airplay,dlna 1 airplay
           ./SnowAirMenuTest airplay 2 airplay,vban
           ./SnowAirMenuTest airplay,vban 0 vban
