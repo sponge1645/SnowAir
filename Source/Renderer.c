@@ -23,6 +23,7 @@
 #include <AudioToolbox/AudioToolbox.h>
 #endif
 
+#include "Interface.h"
 #include "Buffer.h"
 #include <math.h>
 #include "Meter.inc"
@@ -260,6 +261,18 @@ static int wav(Stream *s) {
   }
   return 0;
 }
+static int dlna_pin(void *unused,curl_socket_t fd,curlsocktype type) {
+  return snow_pin(fd,"SNOW_IF_DLNA") ? 1 : 0;
+}
+static int dlna_route(CURL *c) {
+  if(!snow_if("SNOW_IF_DLNA")) return 1;
+  struct in_addr ip;
+  char address[INET_ADDRSTRLEN];
+  return !snow_address("SNOW_IF_DLNA",&ip) &&
+    inet_ntop(AF_INET,&ip,address,sizeof address) &&
+    !curl_easy_setopt(c,CURLOPT_INTERFACE,address) &&
+    !curl_easy_setopt(c,CURLOPT_SOCKOPTFUNCTION,dlna_pin);
+}
 #include "Media.inc"
 static void *player(void *unused) {
   snow_audio_priority("DLNA decoder");
@@ -476,7 +489,7 @@ static int local_url(const char *url, const char *ip, int callback) {
       ok = 0;
       break;
     }
-    if (!i->ifa_netmask || !(i->ifa_flags & IFF_UP) ||
+    if (!snow_match("SNOW_IF_DLNA",i->ifa_name) || !i->ifa_netmask || !(i->ifa_flags & IFF_UP) ||
         (i->ifa_flags & IFF_POINTOPOINT))
       continue;
     uint32_t mask = ((struct sockaddr_in *)i->ifa_netmask)->sin_addr.s_addr;
@@ -778,7 +791,7 @@ static void request(int fd, const char *peer) {
   }
   control(fd, j, body, (int)size, peer);
 }
-static int lan(struct in_addr peer, struct in_addr *local) {
+static int lan(const char *key,struct in_addr peer, struct in_addr *local) {
   struct ifaddrs *list;
   if (getifaddrs(&list))
     return 0;
@@ -787,7 +800,7 @@ static int lan(struct in_addr peer, struct in_addr *local) {
     if (!i->ifa_addr || !i->ifa_netmask || i->ifa_addr->sa_family != AF_INET ||
         !(i->ifa_flags & IFF_UP))
       continue;
-    if (i->ifa_flags & IFF_POINTOPOINT)
+    if (!snow_match(key,i->ifa_name) || (i->ifa_flags & IFF_POINTOPOINT))
       continue;
     struct in_addr addr = ((struct sockaddr_in *)i->ifa_addr)->sin_addr;
     uint32_t mask = ((struct sockaddr_in *)i->ifa_netmask)->sin_addr.s_addr;
@@ -819,7 +832,7 @@ static void *http(void *unused) {
 #endif
     char ip[INET_ADDRSTRLEN];
     struct in_addr local;
-    if (lan(peer.sin_addr, &local) &&
+    if (lan("SNOW_IF_DLNA",peer.sin_addr, &local) &&
         inet_ntop(AF_INET, &peer.sin_addr, ip, sizeof(ip)))
       request(fd, ip);
     close(fd);
@@ -867,7 +880,7 @@ static void announce(int bye) {
   dst.sin_port = htons(1900);
   for (struct ifaddrs *i = list; i; i = i->ifa_next) {
     if (!i->ifa_addr || i->ifa_addr->sa_family != AF_INET ||
-        !(i->ifa_flags & IFF_UP) || !(i->ifa_flags & IFF_MULTICAST) ||
+        !snow_match("SNOW_IF_DLNA",i->ifa_name) || !(i->ifa_flags & IFF_UP) || !(i->ifa_flags & IFF_MULTICAST) ||
         (i->ifa_flags & (IFF_LOOPBACK | IFF_POINTOPOINT)))
       continue;
     struct in_addr addr = ((struct sockaddr_in *)i->ifa_addr)->sin_addr;
@@ -898,7 +911,7 @@ static void *discover(void *unused) {
     msg[n] = 0;
     if (!strncasecmp(msg, "M-SEARCH * HTTP/1.1", 19) &&
         header(msg, "MAN", man, sizeof(man)) && strstr(man, "ssdp:discover") &&
-        header(msg, "ST", type, sizeof(type)) && lan(peer.sin_addr, &addr))
+        header(msg, "ST", type, sizeof(type)) && lan("SNOW_IF_DLNA",peer.sin_addr, &addr))
       advertise(peer, addr, type, 0);
   }
   return NULL;
@@ -925,7 +938,9 @@ static int endpoint(int kind, int port) {
 #endif
   addr.sin_family = AF_INET;
   addr.sin_port = htons(port);
-  if (bind(fd, (struct sockaddr *)&addr, sizeof(addr))) {
+  if (snow_pin(fd,"SNOW_IF_DLNA") ||
+      (kind==SOCK_STREAM && snow_address("SNOW_IF_DLNA",&addr.sin_addr)) ||
+      bind(fd, (struct sockaddr *)&addr, sizeof(addr))) {
     close(fd);
     return -1;
   }

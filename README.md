@@ -85,3 +85,10 @@ This overrides the shared buffer for UDP only. The 24 ms prefill excludes
 sender and device latency. On overload the receiver skips packets older than
 40 ms where socket timestamps exist, and trims six oldest blocks when the
 12-block FIFO fills. Disable the option if audible skips occur.
+
+### Network adapters
+The four menus at the top of Settings select AirPlay, UPnP / DLNA, VBAN and
+Scream interfaces independently. Automatic retains the original behavior.
+Manual selections use IPv4 and persist by BSD name. Apply again after a DHCP
+change or reconnect. For direct Ethernet use a different subnet from Wi-Fi
+and send VBAN to the Mac's Ethernet address, port 6980.

@@ -40,7 +40,7 @@ static int join_scream(int fd) {
   if (getifaddrs(&list)) return 0;
   int joined=0;
   for (struct ifaddrs *i=list;i;i=i->ifa_next) {
-    if (!i->ifa_addr || i->ifa_addr->sa_family!=AF_INET ||
+    if (!snow_match("SNOW_IF_SCREAM",i->ifa_name) || !i->ifa_addr || i->ifa_addr->sa_family!=AF_INET ||
         !(i->ifa_flags & IFF_UP) || !(i->ifa_flags & IFF_MULTICAST)) continue;
     struct ip_mreq m;
     m.imr_multiaddr.s_addr=inet_addr("239.255.77.77");
@@ -107,7 +107,10 @@ int snow_udp(int vban) {
   struct sockaddr_in addr={0};
   addr.sin_family=AF_INET;
   addr.sin_port=htons(vban ? 6980 : 4010);
-  if (bind(fd,(struct sockaddr *)&addr,sizeof addr)) {
+  const char *key=vban ? "SNOW_IF_VBAN" : "SNOW_IF_SCREAM";
+  struct in_addr chosen={0};
+  if (snow_address(key,vban ? &addr.sin_addr : &chosen) || snow_pin(fd,key) ||
+      bind(fd,(struct sockaddr *)&addr,sizeof addr)) {
     perror("SnowAir UDP bind");
     close(fd);
     return 1;
@@ -159,7 +162,7 @@ int snow_udp(int vban) {
     }
     if (!s.fifo) {
       struct in_addr local;
-      if (!lan(from.sin_addr,&local)) continue;
+      if (!lan(key,from.sin_addr,&local)) continue;
       peer=from;
       active=d;
       s.fastUDP=fast;

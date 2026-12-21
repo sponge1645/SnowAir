@@ -21,6 +21,12 @@ static int run_receiver(int argc, char **argv) {
   if (mode && (!strcmp(mode,"scream") || !strcmp(mode,"vban")))
     return snow_udp(!strcmp(mode,"vban"));
 
+  // Do not take DLNA down when the selected AirPlay adapter is absent.
+  struct in_addr ip;
+  if (mode && !strcmp(mode,"both") && snow_address("SNOW_IF_AIRPLAY",&ip)){
+    fprintf(stderr,"SnowAir: AirPlay unavailable (interface)\n");
+    mode="dlna";
+  }
   if (mode && !strcmp(mode, "dlna")) {
     signal(SIGPIPE, SIG_IGN);
     signal(SIGTERM, stop_dlna);

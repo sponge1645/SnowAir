@@ -1,0 +1,74 @@
+--- rtsp.c
++++ rtsp.c
+@@ -1,3 +1,4 @@
++#include "../Interface.h"
+ /*
+  * RTSP protocol handler. This file is part of Shairport Sync
+  * Copyright (c) James Laird 2013
+@@ -4643,6 +4644,14 @@
+   // For an IP literal, getaddrinfo returns just that one address, so the bind
+   // loop below binds a single socket instead of the v4+v6 wildcard pair.
+   char *bind_node = (config.address && config.address[0]) ? config.address : NULL;
++  char chosen[INET_ADDRSTRLEN];
++  if(snow_if("SNOW_IF_AIRPLAY")){
++    struct in_addr ip;
++    if(snow_address("SNOW_IF_AIRPLAY",&ip) || !inet_ntop(AF_INET,&ip,chosen,sizeof chosen))
++      die("SnowAir: selected AirPlay interface unavailable");
++    bind_node=chosen;
++    hints.ai_family=AF_INET;
++  }
+   if (bind_node)
+     debug(1, "rtsp_listen_loop: binding listener to address \"%s\".", bind_node);
+
+@@ -4675,6 +4684,8 @@
+       }
+ #endif
+
++      if (!ret)
++        ret = snow_pin(lfd,"SNOW_IF_AIRPLAY");
+       if (!ret)
+         ret = bind(lfd, p->ai_addr, p->ai_addrlen);
+       if (!ret) ret = listen(lfd, 255);
+--- common.c
++++ common.c
+@@ -1,3 +1,4 @@
++#include "../Interface.h"
+ /*
+  * Utility routines. This file is part of Shairport.
+  * Copyright (c) James Laird 2013
+@@ -374,7 +375,8 @@
+       sa->sin_family = AF_INET;
+       sa->sin_port = ntohs(*port);
+       inet_pton(AF_INET, self_ip_address, &(sa->sin_addr));
+-      ret = bind(local_socket, (struct sockaddr *)sa, sizeof(struct sockaddr_in));
++      ret = snow_pin(local_socket,"SNOW_IF_AIRPLAY");
++      if (!ret) ret = bind(local_socket, (struct sockaddr *)sa, sizeof(struct sockaddr_in));
+     }
+ #ifdef AF_INET6
+     if (ip_family == AF_INET6) {
+@@ -452,7 +454,8 @@
+       sa->sin_family = AF_INET;
+       sa->sin_port = ntohs(desired_port);
+       inet_pton(AF_INET, self_ip_address, &(sa->sin_addr));
+-      ret = bind(local_socket, (struct sockaddr *)sa, sizeof(struct sockaddr_in));
++      ret = snow_pin(local_socket,"SNOW_IF_AIRPLAY");
++      if (!ret) ret = bind(local_socket, (struct sockaddr *)sa, sizeof(struct sockaddr_in));
+     }
+ #ifdef AF_INET6
+     if (ip_family == AF_INET6) {
+--- mdns/mdns_dns_sd.c
++++ mdns/mdns_dns_sd.c
+@@ -1,3 +1,4 @@
++#include "../../Interface.h"
+ /*
+  * Embedded dns-sd client. This file is part of Shairport.
+  * Copyright (c) Paul Lietar 2013
+@@ -80,6 +81,8 @@
+   uint32_t interface_index = kDNSServiceInterfaceIndexAny;
+   if (config.interface != NULL)
+     interface_index = config.interface_index;
++  const char *selected=snow_if("SNOW_IF_AIRPLAY");
++  if(selected && !(interface_index=if_nametoindex(selected))) return -1;
+   DNSServiceRef ref = NULL;
+   DNSServiceErrorType error =
+       DNSServiceRegister(&ref, 0, interface_index, rec->instance_name, rec->service_type, "", NULL,

@@ -238,8 +238,9 @@ int main(int argc,char **argv){return argc==2 ? test_meter() : run_receiver(argc
         *['codecs-linux/lib'+x+'/lib'+x+'.a' for x in ('avformat','avcodec','swresample','avutil')],
         '-lcurl','-lexpat','-pthread','-lm'],input=main,check=True)
     subprocess.run([tmp+"/test","meter"],check=True,timeout=5)
-    def worker(mode, tone=False):
+    def worker(mode, tone=False, pins=None):
         env=dict(os.environ,SNOW_UPNP_UUID='01234567-0123-4123-bcde-123456789abc',SNOW_UPNP_NAME=name)
+        if pins: env.update(pins)
         env.pop('SNOW_TEST',None)
         env.pop('SNOW_PROFILE',None)
         env.pop('SNOW_BUFFER',None)
@@ -254,6 +255,16 @@ int main(int argc,char **argv){return argc==2 ? test_meter() : run_receiver(argc
     def ssdp_free():
         with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as udp:
             udp.bind(('127.0.0.1',1900))
+    for protocol in ('vban','scream','dlna'):
+        proc=worker(protocol,pins={'SNOW_IF_'+protocol.upper():'no-such-iface'})
+        assert proc.wait(timeout=4)!=0
+    proc=worker('both',pins={'SNOW_IF_AIRPLAY':'no-such-iface','SNOW_IF_DLNA':'lo'})
+    try:
+        assert b'AirPlay unavailable' in first_line(proc)
+        assert b'UPnP ready' in first_line(proc)
+    finally:
+        proc.terminate()
+        proc.wait(timeout=3)
     for mode in ('both',None,'dlna','airplay','dlna'):
         proc=worker(mode)
         try:
@@ -283,9 +294,11 @@ int main(int argc,char **argv){return argc==2 ? test_meter() : run_receiver(argc
         assert b'UPnP ready' in first_line(shared)
         assert b'Shairport entry' in first_line(shared)
         for mode,udp_port in [('scream',4010),('vban',6980)]:
-            proc=worker(mode)
+            proc=worker(mode,pins={'SNOW_IF_'+mode.upper():'lo'})
             try:
-                assert b'ready UDP' in first_line(proc)
+                msg=first_line(proc)
+                if b'unicast only' in msg: msg=proc.stderr.readline()
+                assert b'ready UDP' in msg,msg
                 with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sender:
                     def push(data):
                         sender.sendto(data,('127.0.0.1',udp_port))

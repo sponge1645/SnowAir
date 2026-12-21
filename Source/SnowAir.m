@@ -15,6 +15,8 @@ static NSString *ComputerName(void) {
 }
 
 #import <CoreAudio/CoreAudio.h>
+#include "Interface.h"
+static const char *routeKeys[]={"SNOW_IF_AIRPLAY","SNOW_IF_DLNA","SNOW_IF_VBAN","SNOW_IF_SCREAM"};
 #include "Status.inc"
 #include "Login.inc"
 #include "Buffer.h"
@@ -38,7 +40,7 @@ static NSString *ComputerName(void) {
  size_t received;
  NSTextField *alias,*port,*volumeText,*delayText,*bufferText;
  NSSlider *volume,*delay,*bufferSize;
- NSPopUpButton *output,*mode;
+ NSPopUpButton *output,*mode,*routes[4];
  NSButton *fastUDP,*automatic,*ipv4,*testButton;
  NSTask *tester;
 }
@@ -178,7 +180,7 @@ static NSString *ComputerName(void) {
  NSDictionary *settings=[self saved];
 
  [networkMode release];
- networkMode=[[NSString alloc] initWithFormat:@"%@ · %@",[[settings objectForKey:@"ipv4"] boolValue]?@"IPv4":@"IPv4/IPv6",[[settings objectForKey:@"auto"] boolValue]?@"авто":[settings objectForKey:@"port"]];
+ networkMode=[[NSString alloc] initWithFormat:@"%@ · %@",([[settings objectForKey:@"ipv4"] boolValue] || [[[settings objectForKey:@"routes"] objectForKey:@"SNOW_IF_AIRPLAY"] length])?@"IPv4":@"IPv4/IPv6",[[settings objectForKey:@"auto"] boolValue]?@"авто":[settings objectForKey:@"port"]];
  [[NSFileManager defaultManager] createFileAtPath:logPath contents:nil attributes:nil];
  NSFileHandle *log=[NSFileHandle fileHandleForWritingAtPath:logPath];
  meterPipe=[[NSPipe alloc] init];
@@ -291,6 +293,7 @@ static NSString *ComputerName(void) {
      if([line rangeOfString:@"failed"].location!=NSNotFound) upnp=@"Ошибка потока";
    }
    if([line rangeOfString:@"SnowAir: AirPlay playing"].location!=NSNotFound) state=@"Воспроизведение";
+   if([line rangeOfString:@"SnowAir: AirPlay unavailable"].location!=NSNotFound) state=@"Нет интерфейса";
    if([line rangeOfString:@"SnowAir: AirPlay stopped"].location!=NSNotFound) state=@"Ожидание";
    if([line rangeOfString:@"timing destination"].location!=NSNotFound) state=@"Синхронизация…";
    if([line rangeOfString:@"No route to host"].location!=NSNotFound) state=@"Нет маршрута UDP";
@@ -353,7 +356,7 @@ int main(int argc,char **argv){
  if(argc>1 && strcmp(argv[1],"--snow-receiver")==0){
    argv[1]=argv[0];
    meter_start();
-   fprintf(stderr,"SnowAir 0.7.6: integrated receiver, pid %d, IPv4 only %s, manual port %s, channels %s\n",
+   fprintf(stderr,"SnowAir 0.7.7: integrated receiver, pid %d, IPv4 only %s, manual port %s, channels %s\n",
      (int)getpid(),getenv("SNOW_IPV4")?"yes":"no",getenv("SNOW_MANUAL")?"yes":"no",
      getenv("SNOW_CHANNELS")?getenv("SNOW_CHANNELS"):"both");
    return run_receiver(argc-1,argv+1);

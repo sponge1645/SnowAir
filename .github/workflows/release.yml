@@ -75,8 +75,8 @@ jobs:
 
           Snow Leopard (Intel i386/x86_64) — **$file**. Legacy unsigned build. Use only on a trusted LAN. No password.
 
-          Optional low latency for VBAN and Scream. 24 ms prefill, 4 ms blocks, bounded backlog. Default playback unchanged. Hardware latency unverified.
+          Separate interface selection for AirPlay, DLNA, VBAN and Scream. Manual selection uses IPv4. The default remains automatic.
 
-          В настройках включите «Минимальная задержка VBAN и Scream» и нажмите «Применить». 24 мс — стартовый буфер. При перегрузке возможны пропуски. Снимите галочку для возврата к обычному режиму.
+          Вверху настроек выберите сеть для каждого протокола и нажмите «Применить». Например, Wi-Fi для AirPlay и Ethernet для VBAN. После смены IP нажмите «Применить» повторно.
 
           Для macOS 15 и новее выбирайте **$modern**. Закройте старую версию, перенесите приложение в Программы, запустите через Finder и разрешите локальную сеть для SnowAir Sequoia. Настройки отдельные. Для Snow Leopard используйте **$file**."

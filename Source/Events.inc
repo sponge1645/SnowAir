@@ -137,6 +137,7 @@ static void *events(void *unused) {
       CURL *c = curl_easy_init();
       if (!c)
         continue;
+      if(!dlna_route(c)){curl_easy_cleanup(c); continue;}
       char sid[80], seq[48];
       snprintf(sid, sizeof(sid), "SID: %s", sub.sid);
       snprintf(seq, sizeof(seq), "SEQ: %u", sub.seq);

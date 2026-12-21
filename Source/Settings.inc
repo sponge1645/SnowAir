@@ -51,14 +51,69 @@
  [s setMinValue:lo];[s setMaxValue:hi];[s setContinuous:YES];[s setTarget:self];[s setAction:@selector(update:)];
  return s;
 }
+- (void)loadRoutes:(NSDictionary *)saved {
+ NSMutableDictionary *names=[NSMutableDictionary dictionary];
+ CFArrayRef adapters=SCNetworkInterfaceCopyAll();
+ for(id adapter in (NSArray *)adapters){
+   NSString *name=(NSString *)SCNetworkInterfaceGetBSDName((SCNetworkInterfaceRef)adapter);
+   NSString *label=(NSString *)SCNetworkInterfaceGetLocalizedDisplayName((SCNetworkInterfaceRef)adapter);
+   if(name && label) [names setObject:label forKey:name];
+ }
+ if(adapters) CFRelease(adapters);
+ NSMutableDictionary *options=[NSMutableDictionary dictionary];
+ struct ifaddrs *list=NULL;
+ if(!getifaddrs(&list)){
+   for(struct ifaddrs *i=list;i;i=i->ifa_next){
+     if(!i->ifa_addr || i->ifa_addr->sa_family!=AF_INET || !(i->ifa_flags&IFF_UP) ||
+         (i->ifa_flags&(IFF_LOOPBACK|IFF_POINTOPOINT))) continue;
+     NSString *name=[NSString stringWithUTF8String:i->ifa_name];
+     char ip[INET_ADDRSTRLEN];
+     if([options objectForKey:name] || !inet_ntop(AF_INET,&((struct sockaddr_in *)i->ifa_addr)->sin_addr,ip,sizeof ip)) continue;
+     NSString *label=[names objectForKey:name];
+     [options setObject:[NSString stringWithFormat:@"%@%@ · %s",label?[label stringByAppendingString:@" · "]:@"",name,ip] forKey:name];
+   }
+   freeifaddrs(list);
+ }
+ for(int k=0;k<4;k++){
+   NSPopUpButton *popup=routes[k];
+   [popup removeAllItems];
+   [popup addItemWithTitle:@"Автоматически · все интерфейсы"];
+   [[popup lastItem] setRepresentedObject:@""];
+   NSString *wanted=[saved objectForKey:[NSString stringWithUTF8String:routeKeys[k]]];
+   for(NSString *name in [[options allKeys] sortedArrayUsingSelector:@selector(compare:)]){
+     [popup addItemWithTitle:[options objectForKey:name]];
+     [[popup lastItem] setRepresentedObject:name];
+   }
+   if([wanted length] && ![options objectForKey:wanted]){
+     [popup addItemWithTitle:[wanted stringByAppendingString:@" · недоступен"]];
+     [[popup lastItem] setRepresentedObject:wanted];
+   }
+   [popup selectItemAtIndex:[wanted length]?[popup indexOfItemWithRepresentedObject:wanted]:0];
+ }
+}
+- (NSDictionary *)selectedRoutes {
+ NSMutableDictionary *selection=[NSMutableDictionary dictionary];
+ for(int k=0;k<4;k++){
+   NSString *value=[[routes[k] selectedItem] representedObject];
+   if([value length]) [selection setObject:value forKey:[NSString stringWithUTF8String:routeKeys[k]]];
+ }
+ return selection;
+}
 - (void)settings:(id)sender {
  if(!panel){
-   panel=[[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,955,500) styleMask:NSTitledWindowMask|NSClosableWindowMask backing:NSBackingStoreBuffered defer:NO];
+   panel=[[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,955,583) styleMask:NSTitledWindowMask|NSClosableWindowMask backing:NSBackingStoreBuffered defer:NO];
    [panel setReleasedWhenClosed:NO];[panel setTitle:@"SnowAir — Настройки"];[panel center];
    if(!monitor) monitor=[[Monitor alloc] initWithFrame:NSMakeRect(490,15,450,470)];
    [[panel contentView] addSubview:monitor];
    NSArray *names=[NSArray arrayWithObjects:@"Имя приёмника",@"Порт AirPlay",@"Аудиовыход",@"Громкость",@"Задержка",@"Режим звука",@"Буфер",nil];
    for(int i=0;i<7;i++) [self label:[names objectAtIndex:i] x:10 y:356-40*i w:145];
+   NSArray *protocols=[NSArray arrayWithObjects:@"AirPlay",@"UPnP / DLNA",@"VBAN",@"Scream",nil];
+   for(int k=0;k<4;k++){
+     int x=(k%2)*470,y=539-36*(k/2);
+     [self label:[protocols objectAtIndex:k] x:x+8 y:y-4 w:109];
+     routes[k]=[self control:[NSPopUpButton class] x:x+124 y:y w:340];
+     [routes[k] setToolTip:@"Сетевой интерфейс для этого канала. Ручной выбор использует IPv4 без перехода на другую сеть."];
+   }
    fastUDP=[self control:[NSButton class] x:44 y:418 w:420];
    [fastUDP setButtonType:NSSwitchButton];
    [fastUDP setTitle:@"Минимальная задержка VBAN и Scream · 24 мс"];
@@ -92,6 +147,7 @@
    [[self action:@"Применить" x:338 w:135 sel:@selector(apply:)] setKeyEquivalent:@"\r"];
  }
  NSDictionary *d=[self saved];
+ [self loadRoutes:[d objectForKey:@"routes"]];
  [alias setStringValue:[d objectForKey:@"name"]];[[alias cell] setPlaceholderString:ComputerName()];
  [port setIntValue:[[d objectForKey:@"port"] intValue]];
  [fastUDP setState:[[d objectForKey:@"fastUDP"] boolValue]];
@@ -121,7 +177,7 @@
  if([name lengthOfBytesUsingEncoding:NSUTF8StringEncoding]>50 || (![automatic state] && ([p intValue]<1024 || [p intValue]>65535 || [p rangeOfCharacterFromSet:[[NSCharacterSet decimalDigitCharacterSet] invertedSet]].location!=NSNotFound))){
    NSRunAlertPanel(@"SnowAir",@"Имя до 50 байт UTF-8. Порт от 1024 до 65535.",@"OK",nil,nil);return nil;
  }
- return [NSDictionary dictionaryWithObjectsAndKeys:name,@"name",[NSNumber numberWithBool:[fastUDP state]],@"fastUDP",[NSNumber numberWithBool:[ipv4 state]],@"ipv4",[automatic state]?@"5000":[NSString stringWithFormat:@"%d",[p intValue]],@"port",[NSNumber numberWithBool:[automatic state]],@"auto",[NSNumber numberWithInt:[volume intValue]],@"volume",[NSNumber numberWithInt:[delay intValue]],@"delay",[NSNumber numberWithInt:[mode indexOfSelectedItem]],@"mode",[NSNumber numberWithInt:[bufferSize intValue]],@"bufferMs",[[output selectedItem] representedObject],@"uid",nil];
+ return [NSDictionary dictionaryWithObjectsAndKeys:name,@"name",[self selectedRoutes],@"routes",[NSNumber numberWithBool:[fastUDP state]],@"fastUDP",[NSNumber numberWithBool:[ipv4 state]],@"ipv4",[automatic state]?@"5000":[NSString stringWithFormat:@"%d",[p intValue]],@"port",[NSNumber numberWithBool:[automatic state]],@"auto",[NSNumber numberWithInt:[volume intValue]],@"volume",[NSNumber numberWithInt:[delay intValue]],@"delay",[NSNumber numberWithInt:[mode indexOfSelectedItem]],@"mode",[NSNumber numberWithInt:[bufferSize intValue]],@"bufferMs",[[output selectedItem] representedObject],@"uid",nil];
 }
 - (void)prepare:(NSTask*)t values:(NSDictionary*)d test:(BOOL)isTest {
  [t setLaunchPath:[[NSBundle mainBundle] executablePath]];
@@ -145,8 +201,14 @@
  if(!isTest && [[d objectForKey:@"fastUDP"] boolValue]) [env setObject:@"1" forKey:@"SNOW_FAST_UDP"];
  [env setObject:uid forKey:@"SNOW_UPNP_UUID"];
  [env setObject:[name stringByAppendingString:@" · UPnP / DLNA"] forKey:@"SNOW_UPNP_NAME"];
+ for(int k=0;k<4;k++){
+   NSString *key=[NSString stringWithUTF8String:routeKeys[k]];
+   [env removeObjectForKey:key];
+   NSString *name=[[d objectForKey:@"routes"] objectForKey:key];
+   if(!isTest && [name length]) [env setObject:name forKey:key];
+ }
  [env removeObjectForKey:@"SNOW_IPV4"];
- if([[d objectForKey:@"ipv4"] boolValue]) [env setObject:@"1" forKey:@"SNOW_IPV4"];
+ if([env objectForKey:@"SNOW_IF_AIRPLAY"] || [[d objectForKey:@"ipv4"] boolValue]) [env setObject:@"1" forKey:@"SNOW_IPV4"];
  [env removeObjectForKey:@"SNOW_MANUAL"];[env removeObjectForKey:@"SNOW_TEST"];
  if(![[d objectForKey:@"auto"] boolValue]) [env setObject:@"1" forKey:@"SNOW_MANUAL"];
  if(isTest) [env setObject:@"1" forKey:@"SNOW_TEST"];

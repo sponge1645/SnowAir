@@ -65,6 +65,17 @@ int snow_receiver_main(int argc, char **argv) { abort(); }
     assert([[[probe environment] objectForKey:@"SNOW_BUFFER"] intValue] == ms);
   }
   assert(![[probe environment] objectForKey:@"SNOW_FAST_UDP"]);
+  NSDictionary *pins=[NSDictionary dictionaryWithObjectsAndKeys:
+    @"missing-wifi",@"SNOW_IF_AIRPLAY",@"missing-lan",@"SNOW_IF_VBAN",nil];
+  [self loadRoutes:pins];
+  assert([[[self values] objectForKey:@"routes"] isEqual:pins]);
+  [self prepare:probe values:[self values] test:NO];
+  for(NSString *key in pins)
+    assert([[[probe environment] objectForKey:key] isEqual:[pins objectForKey:key]]);
+  assert(![[probe environment] objectForKey:@"SNOW_IF_DLNA"]);
+  assert([[probe environment] objectForKey:@"SNOW_IPV4"]);
+  [self loadRoutes:nil];
+  assert(![[self selectedRoutes] count]);
   [fastUDP setState:NSOnState];
   [self prepare:probe values:[self values] test:NO];
   assert([[[probe environment] objectForKey:@"SNOW_FAST_UDP"] intValue]==1);

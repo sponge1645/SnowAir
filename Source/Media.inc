@@ -108,7 +108,7 @@ static int connect_http(Input *in, int64_t pos) {
   in->pos = in->skip = pos;
   CURL *c = in->easy = curl_easy_init();
   in->multi = curl_multi_init();
-  if (!c || !in->multi)
+  if (!c || !in->multi || !dlna_route(c))
     return 0;
   in->fields = curl_slist_append(NULL, "transferMode.dlna.org: Streaming");
   curl_easy_setopt(c, CURLOPT_HTTPHEADER, in->fields);
